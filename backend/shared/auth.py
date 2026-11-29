@@ -17,6 +17,8 @@ Environment:
   COGNITO_APP_CLIENT_ID  the SPA app client id (ID token "aud")
   ADMIN_EMAILS           comma-separated, e.g. benp@mapi.gov.il
   ADMIN_GROUP            Cognito group that also grants admin (default: none — only ADMIN_EMAILS)
+  PREMIUM_GROUP          Cognito group of paying users (default "premium") — see shared/access.py
+  ANON_TIER              plan when AUTH_MODE=disabled (on-prem): premium (default) or free
   ALLOW_INSECURE_LOCAL_CALIBRATION  "true" lets calibration run with AUTH_MODE=disabled (dev DB only)
 """
 from __future__ import annotations
@@ -64,8 +66,23 @@ class Identity:
         group = _env("ADMIN_GROUP")
         return self.email.lower() in admin_emails() or bool(group and group in self.groups)
 
+    @property
+    def tier(self) -> str:
+        """free | premium | admin (see shared/access.py)."""
+        from shared import access
+        if self.is_admin:
+            return access.ADMIN
+        if self.sub in ("local-dev", SERVER_CONSOLE_SUB):   # on-prem without sign-in
+            return access.FREE if _env("ANON_TIER").lower() == access.FREE else access.PREMIUM
+        return access.PREMIUM if access.premium_group() in self.groups else access.FREE
+
     def to_public(self) -> Dict[str, Any]:
-        return {"email": self.email, "is_admin": self.is_admin, "groups": self.groups}
+        from shared import access
+        tier = self.tier
+        until = access.data_until(tier)
+        return {"email": self.email, "is_admin": self.is_admin, "groups": self.groups, "tier": tier,
+                "data_until": until.isoformat(timespec="minutes") if until else None,
+                "max_forecast_hours": access.forecast_max_hours(tier)}
 
 
 def _parse_groups(raw: Any) -> List[str]:

@@ -16,6 +16,7 @@ import { Line } from 'react-chartjs-2';
 import zoomPlugin from 'chartjs-plugin-zoom';
 import 'chartjs-adapter-date-fns';
 import { sunEvents } from '../../utils/sunTimes';
+import { useUiScale } from '../../utils/uiScale';
 
 const SUN_MAX_SPAN_DAYS = 31;   // more than a month of markers is clutter — zoom in to see them
 
@@ -56,6 +57,7 @@ const sunMarkersPlugin = {
     if (!(span > 0) || span > SUN_MAX_SPAN_DAYS * 86400000) return;
     const { top, bottom, left, right } = chart.chartArea;
     const ctx = chart.ctx;
+    const k = opts.scale || 1;   // page scale (utils/uiScale.js) — icons and text match the page
     ctx.save();
     ctx.setLineDash([2, 4]);
     ctx.lineWidth = 1;
@@ -66,7 +68,7 @@ const sunMarkersPlugin = {
       if (px < left || px > right) return;
       ctx.strokeStyle = e.type === 'sunrise' ? 'rgba(253, 184, 19, 0.28)' : 'rgba(255, 140, 60, 0.28)';
       ctx.beginPath();
-      ctx.moveTo(px, top + 20);
+      ctx.moveTo(px, top + 20 * k);
       ctx.lineTo(px, bottom);
       ctx.stroke();
     });
@@ -75,12 +77,17 @@ const sunMarkersPlugin = {
       const t = e.time.getTime();
       if (t < x.min || t > x.max) return;
       const px = x.getPixelForValue(t);
-      if (px >= left && px <= right) drawSun(ctx, px, top + 10, e.type === 'sunrise');  // in the y-axis headroom (grace) above the data
+      if (px < left || px > right) return;
+      ctx.save();                                   // in the y-axis headroom (grace) above the data
+      ctx.translate(px, top + 10 * k);
+      ctx.scale(k, k);
+      drawSun(ctx, 0, 0, e.type === 'sunrise');
+      ctx.restore();
     });
     ctx.fillStyle = 'rgba(253, 184, 19, 0.85)';
-    ctx.font = '10px "Segoe UI", sans-serif';
+    ctx.font = `${10 * k}px "Segoe UI", sans-serif`;
     ctx.textAlign = 'right';
-    ctx.fillText(`sunrise ↑ / sunset ↓ · ${opts.station}`, right - 4, bottom - 6);
+    ctx.fillText(`sunrise ↑ / sunset ↓ · ${opts.station}`, right - 4 * k, bottom - 6 * k);
     ctx.restore();
   },
 };
@@ -128,6 +135,8 @@ const SeaLevelChart = React.forwardRef(({
   sunStation = null,       // station whose sunrise/sunset is marked (null = off)
 }, ref) => {
   const chartRef = useRef(null);
+  const uiScale = useUiScale();                 // page zoom; the chart itself renders at net zoom 1
+  const fs = (n) => n * uiScale;                // font/size in page-scaled pixels
   const [windowWidth, setWindowWidth] = useState(window.innerWidth);
   const drag = useRef(null);
   const [dragRect, setDragRect] = useState(null);
@@ -418,17 +427,17 @@ const SeaLevelChart = React.forwardRef(({
         // No limits - allow panning to see predictions in future dates
       },
       decimation: decimationConfig,
-      sunMarkers: { events: sunMarkers, station: sunStation },
+      sunMarkers: { events: sunMarkers, station: sunStation, scale: uiScale },
       legend: {
         position: isMobileView || isMobile ? 'bottom' : 'top', // UX WIN: Moves legend below chart on mobile
         align: 'start',
         labels: {
-          boxWidth: 10,
+          boxWidth: fs(10),
           usePointStyle: true,
           color: '#e2e8f0', // High contrast text
-          padding: 20,
+          padding: fs(20),
           font: {
-            size: isMobileView ? 10 : 12
+            size: fs(isMobileView ? 10 : 12)
           }
         },
       },
@@ -438,8 +447,10 @@ const SeaLevelChart = React.forwardRef(({
         bodyColor: '#cbd5e1',
         borderColor: 'rgba(56, 189, 248, 0.3)', // Cyan border glow
         borderWidth: 1,
-        padding: 12,
-        boxPadding: 4,
+        padding: fs(12),
+        boxPadding: fs(4),
+        titleFont: { size: fs(12) },
+        bodyFont: { size: fs(12) },
         displayColors: true,
         callbacks: {
           label: function (context) {
@@ -492,7 +503,7 @@ const SeaLevelChart = React.forwardRef(({
           autoSkip: true,
           color: '#94a3b8',
           font: {
-            size: isMobileView ? 9 : 11
+            size: fs(isMobileView ? 9 : 11)
           }
         },
       },
@@ -502,7 +513,8 @@ const SeaLevelChart = React.forwardRef(({
         title: {
           display: !isMobileView,
           text: 'Sea Level (m)',
-          color: '#94a3b8'
+          color: '#94a3b8',
+          font: { size: fs(12) }
         },
         grid: {
           color: 'rgba(255, 255, 255, 0.05)' // Very subtle horizontal lines
@@ -510,7 +522,7 @@ const SeaLevelChart = React.forwardRef(({
         ticks: {
           color: '#94a3b8',
           font: {
-            size: isMobileView ? 9 : 11
+            size: fs(isMobileView ? 9 : 11)
           }
         }
       },
@@ -535,6 +547,9 @@ const SeaLevelChart = React.forwardRef(({
     <div
       className="chart-container"
       style={{ position: 'relative', height: '100%', width: '100%',
+               // undo the page zoom here: Chart.js, its zoom plugin and the box selection read mouse
+               // positions without knowing about CSS zoom (utils/uiScale.js)
+               ...(uiScale !== 1 ? { zoom: 1 / uiScale } : {}),
                cursor: boxSelect ? 'crosshair' : undefined, touchAction: boxSelect ? 'none' : undefined }}
       onPointerDown={boxSelect ? onPointerDown : undefined}
       onPointerMove={boxSelect ? onPointerMove : undefined}

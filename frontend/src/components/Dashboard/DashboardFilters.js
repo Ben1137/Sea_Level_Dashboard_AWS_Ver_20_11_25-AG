@@ -5,6 +5,18 @@ import OffsetInput from './OffsetInput';
 import DriftPanel from './DriftPanel';
 import CustomDropdown from '../CustomDropdown';
 import CalibrationTable from './CalibrationTable';
+import { useAuth, UPGRADE_URL } from '../../auth/AuthProvider';
+import { vh } from '../../utils/uiScale';
+
+const FORECAST_OPTIONS = [
+  [24, '24 Hours'], [48, '48 Hours (2 Days)'], [72, '72 Hours (3 Days)'], [168, '1 Week'], [336, '2 Weeks'],
+];
+
+const fmtCutoff = (iso) => {
+  const [d, t] = String(iso).split('T');
+  const [y, m, day] = d.split('-');
+  return `${day}/${m}/${y} ${t || '00:00'}`;
+};
 
 const tiny = { fontSize: '0.7rem' };
 
@@ -91,6 +103,10 @@ const DashboardFilters = ({
   onExportRawCsv,
 }) => {
   const [showTable, setShowTable] = useState(false);
+  const { access } = useAuth();
+  const maxHours = access?.maxForecastHours || 72;
+  const forecastOptions = FORECAST_OPTIONS.filter(([h]) => h <= maxHours);
+  const forecastValue = Math.min(filters.forecastHours, maxHours);
   return (
     <>
       {isMobile && (
@@ -108,7 +124,7 @@ const DashboardFilters = ({
       <Collapse in={filtersOpen || !isMobile}>
         <div id="filters-collapse">
           <Card className="filters-card h-100">
-            <Card.Body className="p-2" style={{ maxHeight: '90vh', overflowY: 'auto' }}>
+            <Card.Body className="p-2" style={{ maxHeight: vh(90), overflowY: 'auto' }}>
               <h6 className="mb-2">Filters</h6>
 
               {/* Date Range */}
@@ -119,6 +135,14 @@ const DashboardFilters = ({
                   endDate={filters.endDate}
                   onChange={onDateRangeChange}
                 />
+                {access?.tier === 'free' && access.dataUntil && (
+                  <small className="d-block mt-1" style={{ fontSize: '0.7rem', color: '#ffc107' }}>
+                    Free plan: data up to {fmtCutoff(access.dataUntil)}.{' '}
+                    {UPGRADE_URL
+                      ? <a href={UPGRADE_URL} style={{ color: '#7ee2a8' }}>Upgrade for live data</a>
+                      : 'Premium shows live data.'}
+                  </small>
+                )}
               </Form.Group>
 
               {/* Stations */}
@@ -540,17 +564,13 @@ const DashboardFilters = ({
                   <Form.Label className="small mb-1">Forecast Period</Form.Label>
                   <Form.Select
                     size="sm"
-                    value={filters.forecastHours}
-                    onChange={(e) => onFilterChange('forecastHours', parseInt(e.target.value))}
+                    value={forecastValue}
+                    onChange={(e) => onFilterChange('forecastHours', parseInt(e.target.value, 10))}
                   >
-                    <option value={24}>24 Hours</option>
-                    <option value={48}>48 Hours (2 Days)</option>
-                    <option value={72}>72 Hours (3 Days)</option>
-                    <option value={168}>1 Week</option>
-                    <option value={336}>2 Weeks</option>
+                    {forecastOptions.map(([h, label]) => <option key={h} value={h}>{label}</option>)}
                   </Form.Select>
                   <small className="text-muted d-block mt-1">
-                    Current: {filters.forecastHours} hours
+                    Current: {forecastValue} hours{maxHours <= 72 ? ' (up to 3 days)' : ''}
                   </small>
                 </Form.Group>
               )}

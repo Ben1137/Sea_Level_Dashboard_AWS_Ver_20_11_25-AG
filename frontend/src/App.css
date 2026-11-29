@@ -18,6 +18,7 @@ body {
 .dash-container {
   background-color: #0c1c35;
   min-height: 100vh;
+  min-height: calc(100vh / var(--ui-scale, 1)); /* page zoom (utils/uiScale.js) shrinks vh */
   overflow-x: hidden;
 }
 

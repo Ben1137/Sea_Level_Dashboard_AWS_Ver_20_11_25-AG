@@ -4,6 +4,7 @@
 |---|---|
 | AWS architecture (architect's design of 12.08.2025) | [aws/ARCHITECTURE.md](aws/ARCHITECTURE.md) |
 | Deployment plan — dev, stg, prod | [aws/DEPLOYMENT_PLAN.md](aws/DEPLOYMENT_PLAN.md) |
+| User plans — free / premium / admin, payment webhook | [aws/PLANS.md](aws/PLANS.md) |
 | Deployment runbook (prerequisites, first deploy, operations) | [aws/DEPLOYMENT.md](aws/DEPLOYMENT.md) |
 | AWS cost assessment | [aws/PRICING_ASSESSMENT.md](aws/PRICING_ASSESSMENT.md) |
 | Calibration editor (graph + table, Hydras-style) | [calibration/EDITOR.md](calibration/EDITOR.md) |

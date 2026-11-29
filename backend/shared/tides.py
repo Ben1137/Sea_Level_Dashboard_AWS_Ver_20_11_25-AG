@@ -79,11 +79,16 @@ def find_tides(times: pd.Series, levels: np.ndarray, temps: np.ndarray) -> List[
     return out
 
 
-def tides(engine, stations: List[str], start: datetime, end: datetime) -> Dict:
-    """{events: [...], daily: [...]} — every high/low tide plus a per-day summary (highest high, lowest low)."""
+def tides(engine, stations: List[str], start: datetime, end: datetime, data_end: datetime = None) -> Dict:
+    """{events: [...], daily: [...]} — every high/low tide plus a per-day summary (highest high, lowest low).
+
+    data_end: no sample at/after this time is read, not even as smoothing margin (free plan cutoff)."""
     if end - start > timedelta(days=MAX_DAYS):
         raise ValueError(f"Tidal analysis is limited to {MAX_DAYS} days")
-    df = _series(engine, stations, start - timedelta(hours=3), end + timedelta(hours=3))  # margins for smoothing
+    series_end = end + timedelta(hours=3)                                   # margins for smoothing
+    if data_end is not None:
+        series_end = min(series_end, data_end)
+    df = _series(engine, stations, start - timedelta(hours=3), series_end)
     events: List[Dict] = []
     for st, g in df.groupby("Station"):
         for e in find_tides(g["t"], g["level"].to_numpy(), g["temp"].to_numpy()):

@@ -8,6 +8,11 @@ import pandas as pd
 import numpy as np
 from datetime import datetime, timedelta
 from typing import Optional, Dict, List
+from contextvars import ContextVar
+
+# Free plan: forecasts are computed only from data before this time (today 00:00). Set per request
+# by lambda_handler from "data_until" (added by app.py, never taken from the browser).
+_DATA_UNTIL: ContextVar[Optional[datetime]] = ContextVar("data_until", default=None)
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)  # defined before the optional imports that log
@@ -103,7 +108,7 @@ def get_prediction_data(station: str, days_back: int = 30) -> pd.DataFrame:
         return pd.DataFrame()
     
     try:
-        end_date = datetime.now()
+        end_date = _DATA_UNTIL.get() or datetime.now()
         start_date = end_date - timedelta(days=days_back)
         
         sql_query = '''
@@ -112,7 +117,7 @@ def get_prediction_data(station: str, days_back: int = 30) -> pd.DataFrame:
             JOIN "Locations" l ON m."Tab_TabularTag" = l."Tab_TabularTag"
             WHERE l."Station" = :station
             AND m."Tab_DateTime" >= :start_date
-            AND m."Tab_DateTime" <= :end_date
+            AND m."Tab_DateTime" < :end_date
             AND m."Tab_Value_mDepthC1" IS NOT NULL
             ORDER BY m."Tab_DateTime"
         '''
@@ -201,7 +206,7 @@ def kalman_predict(station: str, steps: int = 240) -> Optional[List[Dict]]:
         logger.info(f"Starting Kalman prediction for station={station}, steps={steps}")
         
         # Check cache
-        cache_key = f"kalman_{station}_{steps}"
+        cache_key = f"kalman_{station}_{steps}_{_DATA_UNTIL.get() or 'live'}"
         cached_result = MODEL_CACHE.get(cache_key)
         if cached_result is not None:
             logger.info(f"Using cached Kalman prediction for {station}")
@@ -478,6 +483,8 @@ def lambda_handler(event, context):
         # Normalize model names to handle frontend variations
         models = [normalize_model_name(m) for m in raw_models]
         steps = int(params.get('steps', 240))
+        until = params.get('data_until')
+        _DATA_UNTIL.set(datetime.fromisoformat(until) if until else None)
         
         logger.info(f"stations_param: {stations_param}")
         

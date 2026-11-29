@@ -51,6 +51,10 @@ jobs:
           COGNITO_DOMAIN_PREFIX=${{ vars.COGNITO_DOMAIN_PREFIX }}
           ADMIN_EMAILS=${{ vars.ADMIN_EMAILS }}
           ALLOWED_USERS=${{ vars.ALLOWED_USERS }}
+          SIGNUP_MODE=${{ vars.SIGNUP_MODE || 'open' }}
+          FORECAST_MAX_HOURS=${{ vars.FORECAST_MAX_HOURS || '72' }}
+          BILLING_SECRET_ARN=${{ vars.BILLING_SECRET_ARN }}
+          UPGRADE_URL=${{ vars.UPGRADE_URL }}
           ALARM_EMAIL=${{ vars.ALARM_EMAIL }}
           SYNC_SCHEDULE='${{ vars.SYNC_SCHEDULE || 'rate(1 minute)' }}'
           SYNC_START_DATE=${{ vars.SYNC_START_DATE || '2020-01-01' }}

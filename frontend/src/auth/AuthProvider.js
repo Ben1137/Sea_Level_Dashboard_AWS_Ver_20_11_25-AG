@@ -5,7 +5,14 @@ import {
   CALLBACK_PATH, completeLogin, currentUser, getIdToken, installAuthFetch, login, logout, refreshSession,
 } from './session';
 
-const AuthContext = createContext({ user: null, isAdmin: false, login: () => {}, logout: () => {} });
+// Plan defaults until /api/me answers: the most restrictive view (the server enforces it anyway).
+const NO_ACCESS = { tier: 'free', dataUntil: null, maxForecastHours: 72 };
+const AuthContext = createContext({ user: null, isAdmin: false, access: NO_ACCESS, login: () => {}, logout: () => {} });
+
+// Payment page (premium). Set REACT_APP_UPGRADE_URL; after payment it should return to
+// <site>/?upgraded=1 so the page renews the token and picks up the new plan at once.
+export const UPGRADE_URL = process.env.REACT_APP_UPGRADE_URL || '';
+
 export const useAuth = () => useContext(AuthContext);
 
 const DEV_USER = { email: 'local-dev', name: 'Local development', groups: [] };
@@ -29,13 +36,17 @@ function LoginScreen({ error }) {
         Sign in with your Google account to view station data.
         <br />
         <span dir="rtl" lang="he">יש להתחבר עם חשבון Google כדי לצפות בנתונים.</span>
+        <br />
+        <small style={{ opacity: 0.8 }}>
+          Free account: data up to midnight and 3-day forecasts. Premium: live data every minute.
+        </small>
       </p>
       {error && <div role="alert" className="alert alert-warning py-2" style={{ maxWidth: 420 }}>{error}</div>}
       <Button size="lg" variant="light" onClick={() => login()} aria-label="Sign in with Google">
         Sign in with Google
       </Button>
       <p className="mt-4 small" style={{ opacity: 0.6, maxWidth: 420 }}>
-        Access is limited to approved accounts. If you cannot sign in, contact the Israel Mapping Center.
+        If you cannot sign in, contact the Israel Mapping Center.
       </p>
     </Centered>
   );
@@ -45,6 +56,8 @@ export function AuthProvider({ children }) {
   const disabled = AUTH.mode === 'disabled';
   const [user, setUser] = useState(() => (disabled ? DEV_USER : currentUser()));
   const [isAdmin, setIsAdmin] = useState(false);
+  const [access, setAccess] = useState(NO_ACCESS);
+  const [meVersion, setMeVersion] = useState(0);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(!disabled && window.location.pathname === CALLBACK_PATH);
 
@@ -66,20 +79,39 @@ export function AuthProvider({ children }) {
     refreshSession().then((ok) => ok && setUser(currentUser()));
   }, [disabled, busy, user]);
 
+  // Back from the payment page (?upgraded=1): renew the token so the new "premium" group is in it.
+  useEffect(() => {
+    if (disabled || !user) return;
+    const q = new URLSearchParams(window.location.search);
+    if (!q.has('upgraded')) return;
+    q.delete('upgraded');
+    const rest = q.toString();
+    window.history.replaceState({}, '', window.location.pathname + (rest ? `?${rest}` : ''));
+    refreshSession().then(() => setMeVersion((v) => v + 1));
+  }, [disabled, user]);
+
   // Ask the server what this user may do (the server is the authority).
   useEffect(() => {
-    if (!user) { setIsAdmin(false); return; }
+    if (!user) { setIsAdmin(false); setAccess(NO_ACCESS); return; }
     let cancelled = false;
     fetch(`${API_BASE_URL}/api/me`)
       .then((r) => (r.ok ? r.json() : null))
-      .then((me) => { if (!cancelled) setIsAdmin(Boolean(me?.is_admin)); })
-      .catch(() => { if (!cancelled) setIsAdmin(false); });
+      .then((me) => {
+        if (cancelled) return;
+        setIsAdmin(Boolean(me?.is_admin));
+        setAccess(me ? {
+          tier: me.tier || 'free',
+          dataUntil: me.data_until || null,
+          maxForecastHours: me.max_forecast_hours || 72,
+        } : NO_ACCESS);
+      })
+      .catch(() => { if (!cancelled) { setIsAdmin(false); setAccess(NO_ACCESS); } });
     return () => { cancelled = true; };
-  }, [user]);
+  }, [user, meVersion]);
 
   const value = useMemo(() => ({
-    user, isAdmin, login: () => login(), logout: disabled ? () => {} : logout, authDisabled: disabled,
-  }), [user, isAdmin, disabled]);
+    user, isAdmin, access, login: () => login(), logout: disabled ? () => {} : logout, authDisabled: disabled,
+  }), [user, isAdmin, access, disabled]);
 
   if (busy) {
     return <Centered><Spinner animation="border" role="status" /><p className="mt-3">Signing you in…</p></Centered>;
@@ -89,11 +121,25 @@ export function AuthProvider({ children }) {
 }
 
 export function UserMenu() {
-  const { user, isAdmin, logout: doLogout, authDisabled } = useAuth();
+  const { user, isAdmin, access, logout: doLogout, authDisabled } = useAuth();
   if (!user) return null;
   return (
-    <div className="d-flex align-items-center gap-2 small" style={{ color: '#e8eef7' }}>
+    // right padding: keep clear of the fixed accessibility button in the corner
+    <div className="d-flex align-items-center gap-2 small" style={{ color: '#e8eef7', paddingRight: 56 }}>
       {isAdmin && <span className="badge bg-warning text-dark" title="Calibration tools enabled">Admin</span>}
+      {!isAdmin && !authDisabled && access.tier === 'premium' && (
+        <span className="badge bg-success" title="Live data, updated every minute">Premium</span>
+      )}
+      {!isAdmin && !authDisabled && access.tier === 'free' && (
+        <>
+          <span className="badge bg-secondary" title="Data up to today 00:00, forecasts up to 3 days">Free</span>
+          {UPGRADE_URL && (
+            <Button size="sm" variant="success" href={UPGRADE_URL} title="Live data every minute">
+              Upgrade
+            </Button>
+          )}
+        </>
+      )}
       <span className="d-none d-md-inline text-truncate" style={{ maxWidth: 180 }} title={user.email}>{user.email}</span>
       {!authDisabled && (
         <Button size="sm" variant="outline-light" onClick={doLogout}>Sign out</Button>

@@ -59,6 +59,7 @@ those CIDRs. Only TCP is needed. Add the three CIDRs to `pg_hba.conf` for the `s
 | A4 | Lambda concurrency quota ≥ 100 per account (≥ 200 if all three envs share one account) | Reserved concurrency |
 | A5 | DNS: `sealevel.mapi.gov.il`, `sealevel-stg.mapi.gov.il` (CNAME → CloudFront) + **ACM certificates in us-east-1** | Custom domains (optional for dev) |
 | A6 | Architect sign-off on the one addition to the diagram: the **admin-only Calibration Lambda** that writes only the calibration tables (Aurora stays a read-only replica of the raw data) | Calibration editor |
+| A7 | **Payment provider** for premium (Stripe / PayPlus / Cardcom / …) and who owns it — it calls `POST /api/billing/webhook` ([PLANS.md](PLANS.md)) | Premium plan |
 
 ## 3. What Ben prepares (one-time)
 
@@ -69,6 +70,7 @@ those CIDRs. Only TCP is needed. Add the three CIDRs to `pg_hba.conf` for the `s
 | B3 | GitHub → Settings → Environments `dev`, `stg`, `prod`: variables from `infra/params.example.env` + `AWS_DEPLOY_ROLE_ARN`; reviewers on stg/prod; "deployment branches: main" on stg/prod |
 | B4 | **Rotate** the on-prem DB passwords that are in git history and any key that was in `frontend/Env.txt` ([review](../review/REVIEW_2026-11-25.md)) |
 | B5 | Restrict the GovMap token to the stg/prod domains |
+| B6 | `ADMIN_EMAILS` = Ben + manager; webhook secret (≥ 32 chars) in Secrets Manager → `BILLING_SECRET_ARN`; payment page URL → `UPGRADE_URL` |
 
 Suggested per-environment values:
 
@@ -97,8 +99,10 @@ corrections roll back with **Undo** / `POST /api/calibration/revert`.
 
 ## 5. Acceptance checklist (dev, stg, prod)
 
-- [ ] Signed out → only "Sign in with Google"; non-allowlisted Google account is refused
-- [ ] Client account: data, graph, table, maps, forecasts, CSV export; **no** calibration panel; `POST /api/calibration/preview` → 403
+- [ ] Signed out → only "Sign in with Google"; any Google account can sign in (blocked list in SSM is refused)
+- [ ] Free account: badge **Free**, graph/table/CSV/tides/map end at today 00:00, forecast menu ≤ 72 h; **no** calibration/Reports/Users; `POST /api/calibration/preview` → 403
+- [ ] Users tab → make the account premium → sign out/in → badge **Premium**, live data; forecasts still ≤ 72 h
+- [ ] Payment webhook: signed test call → premium on/off; unsigned → 401
 - [ ] Ben: calibration panel; samples load for a ≤ 14-day window; box-select a spike → Delete → Commit → spike gone from graph, KPI cards, CSV; Raw CSV still has it with `Deleted=true`
 - [ ] Interpolate the deleted points → straight line; Undo → deleted again; Undo → original
 - [ ] Table view: type a value → Preview → Commit → value shown; audit history lists the user e-mail

@@ -41,10 +41,24 @@ Parameters:
   AdminEmails:
     Type: String
     Default: benp@mapi.gov.il
+    Description: Admins (calibration, reports, raw export, user plans, unlimited forecasts), comma-separated - Ben and his manager
+  SignUpMode:
+    Type: String
+    Default: open
+    AllowedValues: [open, allowlist]
+    Description: open = any Google account may sign in (free plan); allowlist = only AllowedUsers (closed beta)
   AllowedUsers:
     Type: String
     Default: mapi.gov.il
-    Description: Initial sign-in allowlist (domains and/or addresses, comma-separated). Edit later in SSM.
+    Description: Allowlist mode only - who may sign in (domains and/or addresses, comma-separated). Edit later in SSM.
+  ForecastMaxHours:
+    Type: Number
+    Default: 72
+    Description: Forecast horizon for free and premium users (admins up to 2000 h)
+  BillingSecretArn:
+    Type: String
+    Default: ''
+    Description: Secrets Manager ARN of the shared payment-webhook secret (>= 32 chars). Empty = webhook off (admins can still set plans).
   ExtraCallbackUrls:
     Type: CommaDelimitedList
     Default: http://localhost:30887/auth/callback
@@ -106,6 +120,7 @@ Conditions:
   IsProd: !Equals [!Ref Env, prod]
   HasCloudFrontWaf: !Not [!Equals [!Ref CloudFrontWebAclArn, '']]
   WantVpcEndpoints: !Equals [!Ref CreateVpcEndpoints, 'true']
+  HasBillingSecret: !Not [!Equals [!Ref BillingSecretArn, '']]
   HasCustomDomain: !And [!Not [!Equals [!Ref CustomDomain, '']], !Not [!Equals [!Ref AcmCertificateArn, '']]]
 
 Globals:
@@ -121,6 +136,8 @@ Globals:
         DB_MAX_OVERFLOW: '0'
         AUTH_MODE: cognito          # API Gateway's Cognito authorizer validates tokens before the Lambda runs
         ADMIN_EMAILS: !Ref AdminEmails
+        PREMIUM_GROUP: premium      # paying users (shared/access.py); free = everyone else signed in
+        FORECAST_MAX_HOURS: !Ref ForecastMaxHours
         CALIBRATION_STATIONS: Acre,Ashdod,Ashkelon,Eilat,Haifa,Yafo
 
 Resources:
@@ -280,6 +297,14 @@ Resources:
       Value: !Ref AllowedUsers
       Description: Who may sign in — domains (mapi.gov.il) or addresses (a@b.com), comma-separated
 
+  BlocklistParameter:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub /sealevel/${Env}/blocked-users
+      Type: StringList
+      Value: '-'
+      Description: Open sign-up - addresses/domains that may NOT sign in, comma-separated ('-' = none)
+
   AccessFunction:
     Type: AWS::Serverless::Function
     Properties:
@@ -290,9 +315,12 @@ Resources:
       Timeout: 5
       Environment:
         Variables:
+          SIGNUP_MODE: !Ref SignUpMode
           ALLOWLIST_PARAM: !Sub /sealevel/${Env}/allowed-users
+          BLOCKLIST_PARAM: !Sub /sealevel/${Env}/blocked-users
       Policies:
         - SSMParameterReadPolicy: { ParameterName: !Sub 'sealevel/${Env}/allowed-users' }
+        - SSMParameterReadPolicy: { ParameterName: !Sub 'sealevel/${Env}/blocked-users' }
 
   AccessFunctionPermission:
     Type: AWS::Lambda::Permission
@@ -370,6 +398,13 @@ Resources:
       UserPoolId: !Ref UserPool
       GroupName: admin
       Description: Calibration and maintenance (also granted by ADMIN_EMAILS)
+
+  PremiumGroup:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties:
+      UserPoolId: !Ref UserPool
+      GroupName: premium
+      Description: Paying users - live data. Managed by the payment webhook / admins (POST /api/admin/users/plan)
 
   # ---------------------------------------------------------------------------
   # API Gateway (REST) + WAF
@@ -545,6 +580,44 @@ Resources:
         MarinersForecast:
           Type: Api
           Properties: { RestApiId: !Ref Api, Path: /api/mariners-forecast, Method: GET }
+
+  BillingFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Description: Plans - payment webhook + admin plan changes (Cognito "premium" group). Outside the VPC (Cognito API), no DB
+      PackageType: Image
+      ImageUri: !Ref ImageUri
+      ImageConfig: { Command: [lambda_entry.api_handler] }
+      MemorySize: 512
+      Timeout: 15
+      ReservedConcurrentExecutions: 5
+      Environment:
+        Variables:
+          CALIBRATION_ENABLED: 'false'
+          COGNITO_USER_POOL_ID: !Ref UserPool
+          BILLING_SECRET_ARN: !Ref BillingSecretArn
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [cognito-idp:ListUsers, cognito-idp:ListUsersInGroup,
+                       cognito-idp:AdminAddUserToGroup, cognito-idp:AdminRemoveUserFromGroup]
+              Resource: !GetAtt UserPool.Arn
+        - !If
+          - HasBillingSecret
+          - AWSSecretsManagerGetSecretValuePolicy: { SecretArn: !Ref BillingSecretArn }
+          - !Ref AWS::NoValue
+      Events:
+        AdminUsers:           # admin check in app.py (ADMIN_EMAILS)
+          Type: Api
+          Properties: { RestApiId: !Ref Api, Path: '/api/admin/users/{proxy+}', Method: ANY }
+        BillingWebhook:       # no Cognito token - HMAC signature (shared/subscriptions.py)
+          Type: Api
+          Properties:
+            RestApiId: !Ref Api
+            Path: /api/billing/webhook
+            Method: POST
+            Auth:
+              Authorizer: NONE
 
   ReportsFunction:
     Type: AWS::Serverless::Function

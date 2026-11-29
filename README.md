@@ -50,8 +50,11 @@ or from the **Reports** tab. See [docs/reports/WEBSITE_REPORTS.md](docs/reports/
 
 ## Who sees what
 
-Everyone signs in with Google (Cognito; allowlist in SSM). Only `ADMIN_EMAILS` (benp@mapi.gov.il) sees and
-can use calibration and reports; all other users have a read-only dashboard.
+Everyone signs in with Google (Cognito). **Free**: data up to today 00:00 and forecasts up to 3 days;
+**Premium** (Cognito group `premium`, set by the payment system): live data; **Admin** (`ADMIN_EMAILS` — Ben and
+his manager): calibration, reports, user plans, longer forecasts. Enforced by the API — see
+[docs/aws/PLANS.md](docs/aws/PLANS.md). On-prem (no sign-in) everyone gets the live view; admin only from the
+server console.
 
 ## Run locally
 

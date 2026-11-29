@@ -16,6 +16,8 @@ import DashboardHeader from './DashboardHeader';
 import DashboardFilters from './DashboardFilters';
 import CalibrationActionBar from './CalibrationActionBar';
 import ReportsPanel from './ReportsPanel';
+import PlansPanel from './PlansPanel';
+import { vh } from '../../utils/uiScale';
 import { useAuth } from '../../auth/AuthProvider';
 import SeaLevelChart from './SeaLevelChart';
 import DashboardMap from './DashboardMap';
@@ -48,7 +50,8 @@ const safeToFixed = (value, decimals = 3, fallback = '0.000') => {
 };
 
 function Dashboard() {
-  const { isAdmin } = useAuth();
+  const { isAdmin, access, authDisabled } = useAuth();
+  const maxForecastHours = access?.maxForecastHours || 72;
   // Use extracted hooks
   const { filters, filterValues, updateFilter, updateDateRange, toggleModel } = useFilters();
   const {
@@ -581,7 +584,7 @@ function Dashboard() {
       const params = new URLSearchParams({
         stations: stationParam,
         model: modelParam,
-        steps: filters.forecastHours.toString()
+        steps: String(Math.min(filters.forecastHours, maxForecastHours))   // server caps it too
       });
 
       console.log('Fetching predictions:', {
@@ -648,7 +651,7 @@ function Dashboard() {
         setPredictions({});
       }
     }
-  }, [filters.predictionModels, filters.forecastHours]);
+  }, [filters.predictionModels, filters.forecastHours, maxForecastHours]);
 
   // Effect for predictions
   useEffect(() => {
@@ -994,7 +997,7 @@ function Dashboard() {
                         </div>
                       ) : graphData.length > 0 ? (
                         <div className="dashboard-chart-wrapper" style={{
-                          height: isGraphFullscreen ? '100vh' : '500px',
+                          height: isGraphFullscreen ? vh(100) : '500px',
                           position: isGraphFullscreen ? 'fixed' : 'relative',
                           top: isGraphFullscreen ? 0 : 'auto',
                           left: isGraphFullscreen ? 0 : 'auto',
@@ -1192,7 +1195,7 @@ function Dashboard() {
                           <Tab eventKey="historical" title="Historical">
                             <div style={{
                               overflowX: 'auto',
-                              maxHeight: isTableFullscreen ? 'calc(100vh - 120px)' : 'clamp(300px, 40vh, 400px)',
+                              maxHeight: isTableFullscreen ? vh(100, '120px') : 'clamp(300px, 40vh, 400px)',
                               WebkitOverflowScrolling: 'touch'
                             }}>
                               {tableData.length > 0 ? (
@@ -1296,7 +1299,7 @@ function Dashboard() {
                           <Tab eventKey="forecast" title="Forecast">
                             <div style={{
                               overflowX: 'auto',
-                              maxHeight: isTableFullscreen ? 'calc(100vh - 120px)' : 'clamp(300px, 40vh, 400px)'
+                              maxHeight: isTableFullscreen ? vh(100, '120px') : 'clamp(300px, 40vh, 400px)'
                             }}>
                               {predictionRows.length > 0 ? (
                                 <>
@@ -1492,6 +1495,13 @@ function Dashboard() {
                     {isAdmin && (
                       <Tab eventKey="reports" title="Reports">
                         {activeTab === 'reports' && <ReportsPanel />}
+                      </Tab>
+                    )}
+
+                    {/* User plans (free / premium) — admin only, AWS sign-in only */}
+                    {isAdmin && !authDisabled && (
+                      <Tab eventKey="plans" title="Users">
+                        {activeTab === 'plans' && <PlansPanel />}
                       </Tab>
                     )}
                   </Tabs>

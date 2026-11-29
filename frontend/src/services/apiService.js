@@ -384,6 +384,15 @@ class ApiService {
   }
 
   // --- Website reports (admin only) -----------------------------------------------------
+  // Plans (admin): premium = Cognito group "premium"
+  listPremiumUsers() {
+    return this.request('/api/admin/users/premium');
+  }
+
+  setUserPlan(email, plan) {
+    return this._post('/api/admin/users/plan', { email, plan });
+  }
+
   listReports() {
     return this.request('/api/reports');
   }

@@ -180,6 +180,8 @@ def _respond(lambda_response: Dict[str, Any], cache: Optional[str] = None) -> JS
     return JSONResponse(content=body, status_code=status, headers=headers)
 
 
+from shared import access  # noqa: E402  (plans: free / premium / admin)
+
 PRIVATE_SHORT = "private, no-cache"   # data can change (sync every minute, calibration); always revalidate
 PRIVATE_LONG = "private, max-age=600"
 
@@ -226,6 +228,7 @@ def data(station: str = Query("All Stations", max_length=200),
          start_date: Optional[str] = Query(None, max_length=40), end_date: Optional[str] = Query(None, max_length=40),
          data_source: str = Query("default", max_length=20), limit: int = Query(1000, ge=1, le=5000),
          page: int = Query(1, ge=1), user: Identity = Depends(current_user)):
+    end_date = access.clamp_end_date(end_date, user.tier)      # free plan: nothing after today 00:00
     params = {"station": station, "start_date": start_date, "end_date": end_date, "data_source": data_source,
               "limit": str(limit), "page": str(page)}
     return _respond(get_data_handler(_event("/data", params), None), PRIVATE_SHORT)
@@ -236,6 +239,7 @@ def data_batch(stations: Optional[str] = Query(None, max_length=500),
                start_date: Optional[str] = Query(None, max_length=40), end_date: Optional[str] = Query(None, max_length=40),
                data_source: str = Query("default", max_length=20), show_anomalies: bool = False,
                include_outliers: bool = False, user: Identity = Depends(current_user)):
+    end_date = access.clamp_end_date(end_date, user.tier)
     params = {"stations": stations, "start_date": start_date, "end_date": end_date, "data_source": data_source,
               "show_anomalies": str(show_anomalies).lower(), "include_outliers": str(include_outliers).lower()}
     return _respond(get_data_batch_handler(_event("/data/batch", params), None), PRIVATE_SHORT)
@@ -245,8 +249,9 @@ def data_batch(stations: Optional[str] = Query(None, max_length=500),
 @app.get("/api/latest")
 def live_data(station: Optional[str] = Query(None, max_length=50), limit: int = Query(100, ge=1, le=1000),
               user: Identity = Depends(current_user)):
-    return _respond(get_live_data_handler(_event("/live-data", {"station": station, "limit": str(limit)}), None),
-                    PRIVATE_SHORT)
+    until = access.data_until(user.tier)   # free plan: latest value before today 00:00
+    params = {"station": station, "limit": str(limit), "until": until.isoformat() if until else None}
+    return _respond(get_live_data_handler(_event("/live-data", params), None), PRIVATE_SHORT)
 
 
 @app.get("/api/predictions")
@@ -256,8 +261,10 @@ def predictions(stations: Optional[str] = Query(None, max_length=500), station: 
     target = stations or station
     if not target:
         raise HTTPException(status_code=400, detail="Station parameter is required")
-    n = forecast_hours or steps
-    params = {"stations": target, "station": target, "model": model, "steps": str(n)}
+    n = min(forecast_hours or steps, access.forecast_max_hours(user.tier))   # 72 h except admins
+    until = access.data_until(user.tier)      # free plan: forecast from data up to today 00:00
+    params = {"stations": target, "station": target, "model": model, "steps": str(n),
+              "data_until": until.isoformat() if until else None}
     return _respond(get_predictions_handler(_event("/predictions", params), None), PRIVATE_LONG)
 
 
@@ -267,6 +274,7 @@ def analytics(analysis_type: str = Query("rolling_avg", max_length=30), station:
               start_date: Optional[str] = Query(None, max_length=40), end_date: Optional[str] = Query(None, max_length=40),
               window_hours: str = Query("3,6,24", max_length=40), period_days: Optional[int] = Query(None, ge=1, le=3650),
               lag_hours: int = Query(1, ge=-720, le=720), user: Identity = Depends(current_user)):
+    end_date = access.clamp_end_date(end_date, user.tier)
     params = {"analysis_type": analysis_type, "station": station, "station1": station1, "station2": station2,
               "start_date": start_date, "end_date": end_date, "window_hours": window_hours,
               "period_days": str(period_days) if period_days else None, "lag_hours": str(lag_hours)}
@@ -328,6 +336,9 @@ def export(station: str = Query("All Stations", max_length=50),
     if engine is None:
         raise HTTPException(status_code=503, detail="Database not available")
     start, end = _export_dates(start_date, end_date)
+    end = access.clamp_end_datetime(end, user.tier)
+    if start >= end:
+        raise HTTPException(status_code=403, detail="Your plan includes data up to today 00:00")
     with engine.connect() as conn:
         res = conn.execute(text(_EXPORT_SQL[series]),
                            {"station": station, "start": start, "end": end, "limit": EXPORT_MAX_ROWS + 1})
@@ -359,10 +370,13 @@ def tides_route(stations: str = Query(..., max_length=200), start_date: str = Qu
         end = datetime.fromisoformat(end_date[:10]) + timedelta(days=1)
     except ValueError:
         raise HTTPException(status_code=400, detail="start_date/end_date must be YYYY-MM-DD")
+    end = access.clamp_end_datetime(end, user.tier)
+    if start >= end:
+        return JSONResponse({"events": [], "daily": []}, headers={"Cache-Control": PRIVATE_SHORT})
     if engine is None:
         raise HTTPException(status_code=503, detail="Database not available")
     try:
-        result = tides(engine, names, start, end)
+        result = tides(engine, names, start, end, data_end=access.data_until(user.tier))
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     return JSONResponse(result, headers={"Cache-Control": PRIVATE_SHORT})
@@ -371,6 +385,7 @@ def tides_route(stations: str = Query(..., max_length=200), start_date: str = Qu
 @app.get("/api/stations/map")
 @app.get("/stations/map", include_in_schema=False)
 def stations_map(end_date: Optional[str] = Query(None, max_length=40), user: Identity = Depends(current_user)):
+    end_date = access.clamp_end_date(end_date, user.tier)
     return _respond(get_station_map_handler(_event("/stations/map", {"end_date": end_date}), None), PRIVATE_SHORT)
 
 
@@ -408,6 +423,7 @@ def outliers(start_date: Optional[str] = Query(None, max_length=40), end_date: O
              station: str = Query("All Stations", max_length=50), use_cache: bool = True,
              user: Identity = Depends(current_user)):
     from shared.southern_baseline_api import SouthernBaselineAPI
+    end_date = access.clamp_end_date(end_date, user.tier)
     result = SouthernBaselineAPI(db_manager).get_outliers(start_date=start_date, end_date=end_date,
                                                           station=station, use_cache=use_cache)
     return JSONResponse(result, headers={"Cache-Control": PRIVATE_SHORT})
@@ -439,6 +455,45 @@ def outliers_metrics(user: Identity = Depends(admin_user)):
 def outliers_refresh(user: Identity = Depends(admin_user)):
     from shared.southern_baseline_api import SouthernBaselineAPI
     return SouthernBaselineAPI(db_manager).refresh_cache()
+
+
+# ---------------------------------------------------------------------------
+# Plans: free / premium (Cognito group) / admin — see shared/access.py, shared/subscriptions.py
+# ---------------------------------------------------------------------------
+
+@app.get("/api/admin/users/premium")
+def premium_users(user: Identity = Depends(admin_user)):
+    from shared import subscriptions
+    try:
+        return subscriptions.list_premium()
+    except subscriptions.PlanError as exc:
+        raise HTTPException(status_code=exc.status, detail=str(exc))
+
+
+@app.post("/api/admin/users/plan")
+def set_user_plan(body: Dict[str, Any], user: Identity = Depends(admin_user)):
+    """Manual upgrade/downgrade by an admin: {"email": "...", "plan": "premium" | "free"}."""
+    from shared import subscriptions
+    try:
+        return subscriptions.set_plan(str(body.get("email", "")), str(body.get("plan", "")), actor=user.email)
+    except subscriptions.PlanError as exc:
+        raise HTTPException(status_code=exc.status, detail=str(exc))
+
+
+@app.post("/api/billing/webhook", include_in_schema=False)
+async def billing_webhook(request: Request):
+    """Payment system → premium on/off. No Cognito token: authenticated by HMAC signature."""
+    from shared import subscriptions
+    raw = await request.body()
+    if len(raw) > 64 * 1024:
+        raise HTTPException(status_code=413, detail="Request body too large")
+    try:
+        payload = subscriptions.verify_webhook(raw, request.headers.get("x-billing-timestamp", ""),
+                                               request.headers.get("x-billing-signature", ""))
+        from starlette.concurrency import run_in_threadpool
+        return await run_in_threadpool(subscriptions.apply_webhook, payload)
+    except subscriptions.PlanError as exc:
+        raise HTTPException(status_code=exc.status, detail=str(exc))
 
 
 _MAX_BODY = 2 * 1024 * 1024   # editor selections / typed values (≤ 20,000 samples)

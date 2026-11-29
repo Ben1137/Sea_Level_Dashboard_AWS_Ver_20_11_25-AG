@@ -61,6 +61,8 @@ sam deploy --template-file "$ROOT/infra/template.yaml" --stack-name "$STACK" --r
     OnPremCidr="$ONPREM_CIDR" OnPremDbPort="${ONPREM_DB_PORT:-5432}" OnPremSecretArn="$ONPREM_SECRET_ARN" \
     GoogleClientId="$GOOGLE_CLIENT_ID" GoogleClientSecretName="$GOOGLE_CLIENT_SECRET_NAME" \
     CognitoDomainPrefix="$COGNITO_DOMAIN_PREFIX" AdminEmails="$ADMIN_EMAILS" AllowedUsers="$ALLOWED_USERS" \
+    SignUpMode="${SIGNUP_MODE:-open}" ForecastMaxHours="${FORECAST_MAX_HOURS:-72}" \
+    BillingSecretArn="${BILLING_SECRET_ARN:-}" \
     AlarmEmail="$ALARM_EMAIL" OriginVerifyToken="$ORIGIN_TOKEN" CloudFrontWebAclArn="$CF_WAF_ARN" \
     SyncSchedule="${SYNC_SCHEDULE:-rate(1 minute)}" SyncStartDate="${SYNC_START_DATE:-2020-01-01}" \
     AuroraMinACU="${AURORA_MIN_ACU:-0.5}" AuroraMaxACU="${AURORA_MAX_ACU:-4}" \
@@ -88,6 +90,7 @@ echo "▶ frontend"
   REACT_APP_AUTH_MODE=cognito \
   REACT_APP_COGNITO_DOMAIN="$(out CognitoDomain)" \
   REACT_APP_COGNITO_CLIENT_ID="$(out UserPoolClientId)" \
+  REACT_APP_UPGRADE_URL="${UPGRADE_URL:-}" \
   GENERATE_SOURCEMAP=false npm run build
 )
 BUCKET="$(out FrontendBucketName)"

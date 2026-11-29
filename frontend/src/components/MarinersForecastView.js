@@ -1,5 +1,6 @@
 import { API_BASE_URL } from '../config';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { vh } from '../utils/uiScale';
 import { Card, Row, Col, Button, Spinner, Tabs, Tab, Table } from 'react-bootstrap';
 import { 
   parseWindInfo, 
@@ -188,7 +189,7 @@ const MarinersForecastView = ({ apiBaseUrl, isFullscreen = false }) => {
           {activeTab === 'table' && (
             <div style={{ 
               overflowX: 'auto',
-              maxHeight: isFullscreen ? 'calc(100vh - 200px)' : 'clamp(400px, 60vh, 600px)'
+              maxHeight: isFullscreen ? vh(100, '200px') : 'clamp(400px, 60vh, 600px)'
             }}>
               <Table 
                 striped 
@@ -278,7 +279,7 @@ const MarinersForecastView = ({ apiBaseUrl, isFullscreen = false }) => {
           <div 
             style={{ 
               width: '100%', 
-              height: isFullscreen ? 'calc(100vh - 200px)' : (isMobile ? '350px' : 'clamp(400px, 60vh, 600px)'), 
+              height: isFullscreen ? vh(100, '200px') : (isMobile ? '350px' : 'clamp(400px, 60vh, 600px)'), 
               border: '1px solid #2a4a8c', 
               borderRadius: '8px', 
               overflow: 'hidden' 

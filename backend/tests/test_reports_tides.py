@@ -135,3 +135,26 @@ def test_station_check_reproduces_2025_decision():
     assert any(n.startswith("Acre vs Yafo") and "left out" in n for n in notes)
     assert any(n.startswith("Haifa vs Yafo") and "left out" in n for n in notes)
     assert network_annual_mean(monthly, included) == pytest.approx(0.149, abs=0.0015)
+
+
+def test_free_plan_cutoff_in_sql(engine):
+    """Live value and forecast input stop at the cutoff (free plan), checked against the real SQL."""
+    import json
+    from datetime import datetime
+    from sqlalchemy import text
+    from lambdas.get_live_data.main import lambda_handler as live
+    with engine.connect() as c:
+        last = c.execute(text('SELECT MAX("Tab_DateTime") FROM "Monitors_effective"')).scalar()
+    until = (last.replace(hour=0, minute=0, second=0, microsecond=0)).isoformat()
+    full = json.loads(live({"queryStringParameters": {}}, None)["body"])["data"]
+    cut = json.loads(live({"queryStringParameters": {"until": until}}, None)["body"])["data"]
+    assert max(r["Tab_DateTime"] for r in full) >= until
+    assert cut and all(r["Tab_DateTime"] < until for r in cut)
+    from lambdas.get_predictions import main as pred
+    pred._DATA_UNTIL.set(datetime.fromisoformat(until))
+    try:
+        station = cut[0]["Station"]
+        df = pred.get_prediction_data(station, days_back=3650)
+        assert df.empty or df["Tab_DateTime"].max() < datetime.fromisoformat(until)
+    finally:
+        pred._DATA_UNTIL.set(None)
