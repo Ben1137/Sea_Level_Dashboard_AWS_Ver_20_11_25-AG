@@ -1,0 +1,53 @@
+const en = {
+  app: { title: 'Sea Level Monitoring Dashboard', titleShort: 'Sea Level' },
+  header: { language: 'Language' },
+  station: { Acre: 'Acre', Haifa: 'Haifa', Yafo: 'Jaffa', Ashdod: 'Ashdod', Ashkelon: 'Ashkelon', Eilat: 'Eilat' },
+  kpi: { currentLevel: 'Current Level', change24h: '24h Change', avgTemp: 'Avg. Temp', anomalies: 'Anomalies' },
+  tabs: {
+    graph: 'Graph', table: 'Table', map: 'Map', waves: 'Waves Forecast', mariners: 'Mariners Forecast',
+    reports: 'Reports', users: 'Users', historical: 'Historical', forecast: 'Forecast',
+  },
+  filters: {
+    filters: 'Filters', show: 'Filters', done: 'Show results', dateRange: 'Date Range',
+    stations: 'Stations ({n}/3)', allStations: 'All Stations', selectUpTo3: 'Select up to 3 stations',
+    favorites: 'Favorites', addFavorite: 'Add to favorites', removeFavorite: 'Remove from favorites',
+    dataType: 'Data Type', dataDefault: 'Measured', dataTides: 'Tidal Data',
+    trendline: 'Trendline Period', none: 'None', d7: '7 Days', d30: '30 Days', d90: '90 Days', y1: '1 Year',
+    lastDecade: 'Last Decade', lastTwoDecades: 'Last Two Decades', allTime: 'All Time',
+    analysisType: 'Analysis Type', avg3h: '3-Hour Average', avg6h: '6-Hour Average', avg24h: '24-Hour Average',
+    allAnalyses: 'All Analyses',
+    showAnomalies: 'Show Anomalies', anomaliesHint: 'Uses Israeli sea level monitoring rules',
+    showSun: 'Show sunrise / sunset',
+    predictionModels: 'Prediction Models', kalman: 'Kalman Filter', ensemble: 'Ensemble', arima: 'ARIMA',
+    max3: 'Max 3 stations',
+    forecastPeriod: 'Forecast Period', h24: '24 Hours', h48: '48 Hours (2 Days)', h72: '72 Hours (3 Days)',
+    week1: '1 Week', weeks2: '2 Weeks', currentHours: 'Current: {n} hours', upTo3Days: '(up to 3 days)',
+    exportGraph: 'Export Graph', exportExcel: 'Export Excel', downloadCsv: 'Download CSV', rawCsv: 'Raw CSV',
+    freePlan: 'Free plan: data up to {date}.', upgradeLive: 'Upgrade for live data', premiumLive: 'Premium shows live data.',
+  },
+  dates: {
+    quickSelect: 'Quick Select', today: 'Today', yesterday: 'Yesterday', last7: 'Last 7 Days', last30: 'Last 30 Days',
+    thisMonth: 'This Month', lastMonth: 'Last Month', apply: 'Apply', cancel: 'Cancel', from: 'From', to: 'To',
+  },
+  common: {
+    loading: 'Loading data...', noDataSelect: 'No data to display. Select a station to view data.',
+    noData: 'No data to display', fullScreen: 'Full Screen', exitFullScreen: 'Exit Full Screen',
+    loadingForecast: 'Loading forecast...', loadingMap: 'Loading map...',
+    noPredictions: 'No predictions available. Select prediction models to see forecasts.',
+  },
+  table: {
+    station: 'Station', dateTime: 'Date/Time', tide: 'Tide', level: 'Level (m)', seaLevel: 'Sea Level (m)',
+    temperature: 'Temperature (°C)', anomaly: 'Anomaly', trendline: 'Trendline', analysis: 'Analysis',
+    model: 'Model', predicted: 'Predicted Level (m)', type: 'Type', uncertainty: 'Uncertainty', high: 'High', low: 'Low',
+  },
+  chart: { axis: 'Sea Level (m)', sunLegend: 'sunrise ↑ / sunset ↓' },
+  alerts: { title: 'IMS Alerts', swipe: 'Swipe', unavailable: 'IMS alerts unavailable - retrying', none: 'No active alerts' },
+  auth: {
+    signIn: 'Sign in with Google', prompt: 'Sign in with your Google account to view station data.',
+    plans: 'Free account: data up to midnight and 3-day forecasts. Premium: live data every minute.',
+    contact: 'If you cannot sign in, contact the Israel Mapping Center.', signingIn: 'Signing you in…',
+    signOut: 'Sign out', admin: 'Admin', premium: 'Premium', free: 'Free', upgrade: 'Upgrade',
+  },
+  footer: { rights: '{year} Survey of Israel. All rights reserved.', disclaimer: 'Disclaimer' },
+};
+export default en;

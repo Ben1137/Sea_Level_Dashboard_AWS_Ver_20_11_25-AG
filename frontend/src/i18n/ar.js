@@ -1,0 +1,53 @@
+const ar = {
+  app: { title: 'لوحة رصد مستوى سطح البحر', titleShort: 'مستوى سطح البحر' },
+  header: { language: 'اللغة' },
+  station: { Acre: 'عكا', Haifa: 'حيفا', Yafo: 'يافا', Ashdod: 'أسدود', Ashkelon: 'عسقلان', Eilat: 'إيلات' },
+  kpi: { currentLevel: 'المستوى الحالي', change24h: 'التغيّر خلال 24 ساعة', avgTemp: 'متوسط الحرارة', anomalies: 'حالات شاذة' },
+  tabs: {
+    graph: 'رسم بياني', table: 'جدول', map: 'خريطة', waves: 'توقعات الأمواج', mariners: 'توقعات البحّارة',
+    reports: 'تقارير', users: 'المستخدمون', historical: 'سجل تاريخي', forecast: 'توقعات',
+  },
+  filters: {
+    filters: 'عوامل التصفية', show: 'التصفية', done: 'عرض النتائج', dateRange: 'نطاق التاريخ',
+    stations: 'المحطات ({n}/3)', allStations: 'جميع المحطات', selectUpTo3: 'يمكن اختيار حتى 3 محطات',
+    favorites: 'المفضلة', addFavorite: 'إضافة إلى المفضلة', removeFavorite: 'إزالة من المفضلة',
+    dataType: 'نوع البيانات', dataDefault: 'قياسات', dataTides: 'المد والجزر',
+    trendline: 'خط الاتجاه', none: 'بدون', d7: '7 أيام', d30: '30 يومًا', d90: '90 يومًا', y1: 'سنة',
+    lastDecade: 'العقد الأخير', lastTwoDecades: 'العقدان الأخيران', allTime: 'كل الفترة',
+    analysisType: 'نوع التحليل', avg3h: 'متوسط 3 ساعات', avg6h: 'متوسط 6 ساعات', avg24h: 'متوسط 24 ساعة',
+    allAnalyses: 'جميع التحليلات',
+    showAnomalies: 'عرض الحالات الشاذة', anomaliesHint: 'وفق قواعد رصد مستوى سطح البحر في إسرائيل',
+    showSun: 'عرض الشروق / الغروب',
+    predictionModels: 'نماذج التنبؤ', kalman: 'مرشّح كالمان', ensemble: 'تجميعي', arima: 'ARIMA',
+    max3: '3 محطات كحد أقصى',
+    forecastPeriod: 'مدى التوقع', h24: '24 ساعة', h48: '48 ساعة (يومان)', h72: '72 ساعة (3 أيام)',
+    week1: 'أسبوع', weeks2: 'أسبوعان', currentHours: 'المحدد: {n} ساعة', upTo3Days: '(حتى 3 أيام)',
+    exportGraph: 'تصدير الرسم', exportExcel: 'تصدير إلى Excel', downloadCsv: 'تنزيل CSV', rawCsv: 'CSV خام',
+    freePlan: 'الخطة المجانية: بيانات حتى {date}.', upgradeLive: 'الترقية إلى بيانات مباشرة', premiumLive: 'الخطة المميزة تعرض بيانات مباشرة.',
+  },
+  dates: {
+    quickSelect: 'اختيار سريع', today: 'اليوم', yesterday: 'أمس', last7: 'آخر 7 أيام', last30: 'آخر 30 يومًا',
+    thisMonth: 'هذا الشهر', lastMonth: 'الشهر الماضي', apply: 'تطبيق', cancel: 'إلغاء', from: 'من', to: 'إلى',
+  },
+  common: {
+    loading: 'جارٍ تحميل البيانات...', noDataSelect: 'لا توجد بيانات. اختر محطة.',
+    noData: 'لا توجد بيانات', fullScreen: 'ملء الشاشة', exitFullScreen: 'الخروج من ملء الشاشة',
+    loadingForecast: 'جارٍ تحميل التوقعات...', loadingMap: 'جارٍ تحميل الخريطة...',
+    noPredictions: 'لا توجد توقعات. اختر نموذج تنبؤ.',
+  },
+  table: {
+    station: 'المحطة', dateTime: 'التاريخ/الوقت', tide: 'مد/جزر', level: 'المستوى (م)', seaLevel: 'مستوى سطح البحر (م)',
+    temperature: 'درجة الحرارة (°C)', anomaly: 'حالة شاذة', trendline: 'خط الاتجاه', analysis: 'تحليل',
+    model: 'النموذج', predicted: 'المستوى المتوقع (م)', type: 'النوع', uncertainty: 'عدم اليقين', high: 'مد', low: 'جزر',
+  },
+  chart: { axis: 'مستوى سطح البحر (م)', sunLegend: 'شروق ↑ / غروب ↓' },
+  alerts: { title: 'تنبيهات الأرصاد الجوية', swipe: 'اسحب', unavailable: 'التنبيهات غير متاحة - إعادة المحاولة', none: 'لا توجد تنبيهات نشطة' },
+  auth: {
+    signIn: 'تسجيل الدخول عبر Google', prompt: 'سجّل الدخول بحساب Google لعرض بيانات المحطات.',
+    plans: 'مجاني: بيانات حتى منتصف الليل وتوقعات لـ 3 أيام. مميز: بيانات مباشرة كل دقيقة.',
+    contact: 'إذا تعذّر تسجيل الدخول، تواصل مع مركز رسم خرائط إسرائيل.', signingIn: 'جارٍ تسجيل الدخول…',
+    signOut: 'تسجيل الخروج', admin: 'مسؤول', premium: 'مميز', free: 'مجاني', upgrade: 'ترقية',
+  },
+  footer: { rights: '{year} مركز رسم خرائط إسرائيل. جميع الحقوق محفوظة.', disclaimer: 'إخلاء المسؤولية' },
+};
+export default ar;

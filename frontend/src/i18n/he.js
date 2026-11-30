@@ -1,0 +1,53 @@
+const he = {
+  app: { title: 'לוח בקרה – ניטור מפלס פני הים', titleShort: 'מפלס פני הים' },
+  header: { language: 'שפה' },
+  station: { Acre: 'עכו', Haifa: 'חיפה', Yafo: 'יפו', Ashdod: 'אשדוד', Ashkelon: 'אשקלון', Eilat: 'אילת' },
+  kpi: { currentLevel: 'מפלס נוכחי', change24h: 'שינוי ב-24 ש׳', avgTemp: 'טמפ׳ ממוצעת', anomalies: 'חריגות' },
+  tabs: {
+    graph: 'גרף', table: 'טבלה', map: 'מפה', waves: 'תחזית גלים', mariners: 'תחזית ימאים',
+    reports: 'דוחות', users: 'משתמשים', historical: 'היסטוריה', forecast: 'תחזית',
+  },
+  filters: {
+    filters: 'מסננים', show: 'מסננים', done: 'הצג תוצאות', dateRange: 'טווח תאריכים',
+    stations: 'תחנות ({n}/3)', allStations: 'כל התחנות', selectUpTo3: 'ניתן לבחור עד 3 תחנות',
+    favorites: 'מועדפים', addFavorite: 'הוסף למועדפים', removeFavorite: 'הסר מהמועדפים',
+    dataType: 'סוג נתונים', dataDefault: 'נמדד', dataTides: 'גאות ושפל',
+    trendline: 'קו מגמה', none: 'ללא', d7: '7 ימים', d30: '30 יום', d90: '90 יום', y1: 'שנה',
+    lastDecade: 'העשור האחרון', lastTwoDecades: 'שני העשורים האחרונים', allTime: 'כל התקופה',
+    analysisType: 'סוג ניתוח', avg3h: 'ממוצע 3 שעות', avg6h: 'ממוצע 6 שעות', avg24h: 'ממוצע 24 שעות',
+    allAnalyses: 'כל הניתוחים',
+    showAnomalies: 'הצג חריגות', anomaliesHint: 'לפי כללי ניטור מפלס הים בישראל',
+    showSun: 'הצג זריחה / שקיעה',
+    predictionModels: 'מודלי חיזוי', kalman: 'מסנן קלמן', ensemble: 'אנסמבל', arima: 'ARIMA',
+    max3: 'עד 3 תחנות',
+    forecastPeriod: 'טווח תחזית', h24: '24 שעות', h48: '48 שעות (יומיים)', h72: '72 שעות (3 ימים)',
+    week1: 'שבוע', weeks2: 'שבועיים', currentHours: 'נבחר: {n} שעות', upTo3Days: '(עד 3 ימים)',
+    exportGraph: 'ייצוא גרף', exportExcel: 'ייצוא לאקסל', downloadCsv: 'הורדת CSV', rawCsv: 'CSV גולמי',
+    freePlan: 'מסלול חינמי: נתונים עד {date}.', upgradeLive: 'שדרוג לנתונים בזמן אמת', premiumLive: 'מסלול פרימיום מציג נתונים בזמן אמת.',
+  },
+  dates: {
+    quickSelect: 'בחירה מהירה', today: 'היום', yesterday: 'אתמול', last7: '7 הימים האחרונים', last30: '30 הימים האחרונים',
+    thisMonth: 'החודש', lastMonth: 'החודש הקודם', apply: 'אישור', cancel: 'ביטול', from: 'מ-', to: 'עד',
+  },
+  common: {
+    loading: 'טוען נתונים...', noDataSelect: 'אין נתונים להצגה. בחרו תחנה.',
+    noData: 'אין נתונים להצגה', fullScreen: 'מסך מלא', exitFullScreen: 'יציאה ממסך מלא',
+    loadingForecast: 'טוען תחזית...', loadingMap: 'טוען מפה...',
+    noPredictions: 'אין תחזיות. בחרו מודל חיזוי.',
+  },
+  table: {
+    station: 'תחנה', dateTime: 'תאריך/שעה', tide: 'גאות/שפל', level: 'מפלס (מ׳)', seaLevel: 'מפלס פני הים (מ׳)',
+    temperature: 'טמפרטורה (°C)', anomaly: 'חריגה', trendline: 'קו מגמה', analysis: 'ניתוח',
+    model: 'מודל', predicted: 'מפלס חזוי (מ׳)', type: 'סוג', uncertainty: 'אי-ודאות', high: 'גאות', low: 'שפל',
+  },
+  chart: { axis: 'מפלס פני הים (מ׳)', sunLegend: 'זריחה ↑ / שקיעה ↓' },
+  alerts: { title: 'התרעות השירות המטאורולוגי', swipe: 'החליקו', unavailable: 'התרעות אינן זמינות – מנסה שוב', none: 'אין התרעות פעילות' },
+  auth: {
+    signIn: 'התחברות עם Google', prompt: 'התחברו עם חשבון Google כדי לצפות בנתוני התחנות.',
+    plans: 'חשבון חינמי: נתונים עד חצות ותחזית ל-3 ימים. פרימיום: נתונים בזמן אמת בכל דקה.',
+    contact: 'אם אינכם מצליחים להתחבר, פנו למרכז למיפוי ישראל.', signingIn: 'מתחבר…',
+    signOut: 'התנתקות', admin: 'מנהל', premium: 'פרימיום', free: 'חינמי', upgrade: 'שדרוג',
+  },
+  footer: { rights: '{year} המרכז למיפוי ישראל. כל הזכויות שמורות.', disclaimer: 'הבהרה משפטית' },
+};
+export default he;

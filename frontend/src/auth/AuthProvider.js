@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { Button, Spinner } from 'react-bootstrap';
 import { AUTH, API_BASE_URL } from '../config';
+import { useI18n, LanguageSelect } from '../i18n';
 import {
   CALLBACK_PATH, completeLogin, currentUser, getIdToken, installAuthFetch, login, logout, refreshSession,
 } from './session';
@@ -20,33 +21,31 @@ const DEV_USER = { email: 'local-dev', name: 'Local development', groups: [] };
 function Centered({ children }) {
   return (
     <div className="d-flex flex-column align-items-center justify-content-center text-center p-4"
-         style={{ minHeight: '100vh', background: '#0c1c35', color: '#e8eef7' }}>
+         style={{ minHeight: '100vh', background: '#0c1c35', color: '#e8eef7', position: 'relative' }}>
       {children}
     </div>
   );
 }
 
 function LoginScreen({ error }) {
+  const { t } = useI18n();
   return (
     <Centered>
+      <div style={{ position: 'absolute', top: 16, insetInlineEnd: 16 }}><LanguageSelect /></div>
       <img src="/assets/Mapi_Logo2.png" alt="" style={{ height: 64, marginBottom: 24 }}
            onError={(e) => { e.currentTarget.style.display = 'none'; }} />
-      <h1 className="h3 mb-2">Sea Level Monitoring Dashboard</h1>
+      <h1 className="h3 mb-2">{t('app.title')}</h1>
       <p className="mb-4" style={{ maxWidth: 420, opacity: 0.85 }}>
-        Sign in with your Google account to view station data.
+        {t('auth.prompt')}
         <br />
-        <span dir="rtl" lang="he">יש להתחבר עם חשבון Google כדי לצפות בנתונים.</span>
-        <br />
-        <small style={{ opacity: 0.8 }}>
-          Free account: data up to midnight and 3-day forecasts. Premium: live data every minute.
-        </small>
+        <small style={{ opacity: 0.8 }}>{t('auth.plans')}</small>
       </p>
       {error && <div role="alert" className="alert alert-warning py-2" style={{ maxWidth: 420 }}>{error}</div>}
-      <Button size="lg" variant="light" onClick={() => login()} aria-label="Sign in with Google">
-        Sign in with Google
+      <Button size="lg" variant="light" onClick={() => login()}>
+        {t('auth.signIn')}
       </Button>
       <p className="mt-4 small" style={{ opacity: 0.6, maxWidth: 420 }}>
-        If you cannot sign in, contact the Israel Mapping Center.
+        {t('auth.contact')}
       </p>
     </Centered>
   );
@@ -114,7 +113,7 @@ export function AuthProvider({ children }) {
   }), [user, isAdmin, access, disabled]);
 
   if (busy) {
-    return <Centered><Spinner animation="border" role="status" /><p className="mt-3">Signing you in…</p></Centered>;
+    return <Centered><Spinner animation="border" role="status" /><p className="mt-3">…</p></Centered>;
   }
   if (!user) return <LoginScreen error={error} />;
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
@@ -122,27 +121,27 @@ export function AuthProvider({ children }) {
 
 export function UserMenu() {
   const { user, isAdmin, access, logout: doLogout, authDisabled } = useAuth();
+  const { t } = useI18n();
   if (!user) return null;
   return (
-    // right padding: keep clear of the fixed accessibility button in the corner
-    <div className="d-flex align-items-center gap-2 small" style={{ color: '#e8eef7', paddingRight: 56 }}>
-      {isAdmin && <span className="badge bg-warning text-dark" title="Calibration tools enabled">Admin</span>}
+    <div className="user-menu d-flex align-items-center gap-2 small" style={{ color: '#e8eef7' }}>
+      {isAdmin && <span className="badge bg-warning text-dark">{t('auth.admin')}</span>}
       {!isAdmin && !authDisabled && access.tier === 'premium' && (
-        <span className="badge bg-success" title="Live data, updated every minute">Premium</span>
+        <span className="badge bg-success">{t('auth.premium')}</span>
       )}
       {!isAdmin && !authDisabled && access.tier === 'free' && (
         <>
-          <span className="badge bg-secondary" title="Data up to today 00:00, forecasts up to 3 days">Free</span>
+          <span className="badge bg-secondary">{t('auth.free')}</span>
           {UPGRADE_URL && (
-            <Button size="sm" variant="success" href={UPGRADE_URL} title="Live data every minute">
-              Upgrade
-            </Button>
+            <Button size="sm" variant="success" href={UPGRADE_URL} className="py-0">{t('auth.upgrade')}</Button>
           )}
         </>
       )}
-      <span className="d-none d-md-inline text-truncate" style={{ maxWidth: 180 }} title={user.email}>{user.email}</span>
       {!authDisabled && (
-        <Button size="sm" variant="outline-light" onClick={doLogout}>Sign out</Button>
+        <span className="d-none d-lg-inline text-truncate" style={{ maxWidth: 180 }} title={user.email}>{user.email}</span>
+      )}
+      {!authDisabled && (
+        <Button size="sm" variant="outline-light" className="py-0" onClick={doLogout}>{t('auth.signOut')}</Button>
       )}
     </div>
   );

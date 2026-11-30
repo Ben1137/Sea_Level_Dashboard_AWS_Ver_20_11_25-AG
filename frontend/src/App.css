@@ -651,16 +651,8 @@ div[style*="height: 500px"] {
     height: 250px;
   }
   
-  /* Stack all content vertically */
-  .d-flex {
-    flex-direction: column !important;
-  }
-  
-  /* Full width buttons */
-  .btn {
-    width: 100%;
-    margin-bottom: 8px;
-  }
+  /* (removed: ".d-flex { flex-direction: column !important }" and full-width .btn — they broke every
+     row on phones: station checkboxes, favourite stars, header, toolbars. See mobile.css.) */
 }
 
 /* ========== PLOTLY RESPONSIVE CONFIG ========== */

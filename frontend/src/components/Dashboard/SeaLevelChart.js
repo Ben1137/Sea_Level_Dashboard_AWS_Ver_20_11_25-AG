@@ -17,6 +17,7 @@ import zoomPlugin from 'chartjs-plugin-zoom';
 import 'chartjs-adapter-date-fns';
 import { sunEvents } from '../../utils/sunTimes';
 import { useUiScale } from '../../utils/uiScale';
+import { useI18n } from '../../i18n';
 
 const SUN_MAX_SPAN_DAYS = 31;   // more than a month of markers is clutter — zoom in to see them
 
@@ -87,7 +88,7 @@ const sunMarkersPlugin = {
     ctx.fillStyle = 'rgba(253, 184, 19, 0.85)';
     ctx.font = `${10 * k}px "Segoe UI", sans-serif`;
     ctx.textAlign = 'right';
-    ctx.fillText(`sunrise ↑ / sunset ↓ · ${opts.station}`, right - 4 * k, bottom - 6 * k);
+    ctx.fillText(`${opts.label || 'sunrise ↑ / sunset ↓'} · ${opts.stationLabel || opts.station}`, right - 4 * k, bottom - 6 * k);
     ctx.restore();
   },
 };
@@ -135,7 +136,8 @@ const SeaLevelChart = React.forwardRef(({
   sunStation = null,       // station whose sunrise/sunset is marked (null = off)
 }, ref) => {
   const chartRef = useRef(null);
-  const uiScale = useUiScale();                 // page zoom; the chart itself renders at net zoom 1
+  const uiScale = useUiScale();
+  const { t, stationName, dateLocale, locale } = useI18n();                 // page zoom; the chart itself renders at net zoom 1
   const fs = (n) => n * uiScale;                // font/size in page-scaled pixels
   const [windowWidth, setWindowWidth] = useState(window.innerWidth);
   const drag = useRef(null);
@@ -427,11 +429,15 @@ const SeaLevelChart = React.forwardRef(({
         // No limits - allow panning to see predictions in future dates
       },
       decimation: decimationConfig,
-      sunMarkers: { events: sunMarkers, station: sunStation, scale: uiScale },
+      sunMarkers: { events: sunMarkers, station: sunStation, stationLabel: sunStation ? stationName(sunStation) : '',
+                    label: t('chart.sunLegend'), scale: uiScale },
       legend: {
         position: isMobileView || isMobile ? 'bottom' : 'top', // UX WIN: Moves legend below chart on mobile
         align: 'start',
         labels: {
+          // station names in the interface language (dataset labels stay the API names)
+          generateLabels: (chart) => ChartJS.defaults.plugins.legend.labels.generateLabels(chart)
+            .map((item) => ({ ...item, text: stationName(item.text) })),
           boxWidth: fs(10),
           usePointStyle: true,
           color: '#e2e8f0', // High contrast text
@@ -454,7 +460,7 @@ const SeaLevelChart = React.forwardRef(({
         displayColors: true,
         callbacks: {
           label: function (context) {
-            let label = context.dataset.label || '';
+            let label = stationName(context.dataset.label || '');
             if (label) {
               label += ': ';
             }
@@ -466,7 +472,7 @@ const SeaLevelChart = React.forwardRef(({
           title: function (context) {
             if (context[0] && context[0].parsed.x) {
               const date = new Date(context[0].parsed.x);
-              return date.toLocaleString('en-US', {
+              return date.toLocaleString(locale, {
                 year: 'numeric',
                 month: 'short',
                 day: 'numeric',
@@ -482,6 +488,7 @@ const SeaLevelChart = React.forwardRef(({
     scales: {
       x: {
         type: 'time',
+        adapters: { date: { locale: dateLocale } },   // month / day names in the interface language
         ...(xRange ? { min: xRange.min, max: xRange.max } : {}),
         time: {
           // Fixed daily ticks for the overview; automatic (hours/minutes) when focused on a window
@@ -512,7 +519,7 @@ const SeaLevelChart = React.forwardRef(({
         grace: sunStation ? '12%' : 0, // headroom for the sunrise/sunset icons
         title: {
           display: !isMobileView,
-          text: 'Sea Level (m)',
+          text: t('chart.axis'),
           color: '#94a3b8',
           font: { size: fs(12) }
         },
@@ -556,6 +563,7 @@ const SeaLevelChart = React.forwardRef(({
       onPointerUp={boxSelect ? onPointerUp : undefined}
       onPointerCancel={boxSelect ? () => { drag.current = null; setDragRect(null); } : undefined}
       data-testid="sea-level-chart"
+      dir="ltr"
     >
       <Line ref={chartRef} data={data} options={options} plugins={[sunMarkersPlugin]} />
       {dragRect && (

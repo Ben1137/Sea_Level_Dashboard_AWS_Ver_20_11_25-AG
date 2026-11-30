@@ -1,0 +1,18 @@
+{
+  "short_name": "Sea Level",
+  "name": "Sea Level Monitoring Dashboard — Survey of Israel",
+  "description": "Live sea level, tides and forecasts for the Israeli coastal stations",
+  "id": "/",
+  "start_url": "/?source=pwa",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0c1c35",
+  "theme_color": "#0c1c35",
+  "icons": [
+    { "src": "favicon.ico", "sizes": "64x64 32x32 16x16", "type": "image/x-icon" },
+    { "src": "logo192.png", "type": "image/png", "sizes": "192x192", "purpose": "any" },
+    { "src": "logo512.png", "type": "image/png", "sizes": "512x512", "purpose": "any" },
+    { "src": "maskable512.png", "type": "image/png", "sizes": "512x512", "purpose": "maskable" }
+  ]
+}

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Card, Form, Button, ButtonGroup, Collapse, Row, Col } from 'react-bootstrap';
+import { Card, Form, Button, ButtonGroup, Offcanvas, Row, Col } from 'react-bootstrap';
 import DateRangePicker from '../DateRangePicker';
 import OffsetInput from './OffsetInput';
 import DriftPanel from './DriftPanel';
@@ -7,10 +7,9 @@ import CustomDropdown from '../CustomDropdown';
 import CalibrationTable from './CalibrationTable';
 import { useAuth, UPGRADE_URL } from '../../auth/AuthProvider';
 import { vh } from '../../utils/uiScale';
+import { useI18n } from '../../i18n';
 
-const FORECAST_OPTIONS = [
-  [24, '24 Hours'], [48, '48 Hours (2 Days)'], [72, '72 Hours (3 Days)'], [168, '1 Week'], [336, '2 Weeks'],
-];
+const FORECAST_OPTIONS = [[24, 'h24'], [48, 'h48'], [72, 'h72'], [168, 'week1'], [336, 'weeks2']];
 
 const fmtCutoff = (iso) => {
   const [d, t] = String(iso).split('T');
@@ -104,32 +103,23 @@ const DashboardFilters = ({
 }) => {
   const [showTable, setShowTable] = useState(false);
   const { access } = useAuth();
+  const { t, stationName, locale } = useI18n();
+  const shortDate = (d) => (d instanceof Date ? d : new Date(d)).toLocaleDateString(locale, { day: '2-digit', month: '2-digit' });
+  const summary = [
+    selectedStations.map(stationName).join(', '),
+    filters.startDate && filters.endDate ? `${shortDate(filters.startDate)}–${shortDate(filters.endDate)}` : '',
+  ].filter(Boolean).join(' · ');
   const maxHours = access?.maxForecastHours || 72;
   const forecastOptions = FORECAST_OPTIONS.filter(([h]) => h <= maxHours);
   const forecastValue = Math.min(filters.forecastHours, maxHours);
-  return (
-    <>
-      {isMobile && (
-        <Button
-          variant="primary"
-          className="w-100 mb-2"
-          onClick={() => setFiltersOpen(!filtersOpen)}
-          aria-controls="filters-collapse"
-          aria-expanded={filtersOpen}
-        >
-          {filtersOpen ? '▲ Hide Filters' : '▼ Show Filters'}
-        </Button>
-      )}
-
-      <Collapse in={filtersOpen || !isMobile}>
-        <div id="filters-collapse">
+  const body = (
           <Card className="filters-card h-100">
-            <Card.Body className="p-2" style={{ maxHeight: vh(90), overflowY: 'auto' }}>
-              <h6 className="mb-2">Filters</h6>
+            <Card.Body className="p-2" style={isMobile ? undefined : { maxHeight: vh(90), overflowY: 'auto' }}>
+              {!isMobile && <h6 className="mb-2">{t('filters.filters')}</h6>}
 
               {/* Date Range */}
               <Form.Group className="mb-2">
-                <Form.Label className="small mb-1">Date Range</Form.Label>
+                <Form.Label className="small mb-1">{t('filters.dateRange')}</Form.Label>
                 <DateRangePicker
                   startDate={filters.startDate}
                   endDate={filters.endDate}
@@ -137,23 +127,23 @@ const DashboardFilters = ({
                 />
                 {access?.tier === 'free' && access.dataUntil && (
                   <small className="d-block mt-1" style={{ fontSize: '0.7rem', color: '#ffc107' }}>
-                    Free plan: data up to {fmtCutoff(access.dataUntil)}.{' '}
+                    {t('filters.freePlan', { date: fmtCutoff(access.dataUntil) })}{' '}
                     {UPGRADE_URL
-                      ? <a href={UPGRADE_URL} style={{ color: '#7ee2a8' }}>Upgrade for live data</a>
-                      : 'Premium shows live data.'}
+                      ? <a href={UPGRADE_URL} style={{ color: '#7ee2a8' }}>{t('filters.upgradeLive')}</a>
+                      : t('filters.premiumLive')}
                   </small>
                 )}
               </Form.Group>
 
               {/* Stations */}
               <Form.Group className="mb-2">
-                <Form.Label className="small mb-1">Stations ({selectedStations.length}/3)</Form.Label>
+                <Form.Label className="small mb-1">{t('filters.stations', { n: selectedStations.length })}</Form.Label>
                 {stations.map(station => (
-                  <div key={station} className="d-flex align-items-center">
+                  <div key={station} className="station-row d-flex align-items-center">
                     <Form.Check
                       type="checkbox"
                       id={`station-${station.replace(/\s+/g, '-').toLowerCase()}`}
-                      label={station}
+                      label={stationName(station)}
                       checked={selectedStations.includes(station)}
                       onChange={() => onStationChange(station)}
                       disabled={!selectedStations.includes(station) && selectedStations.length >= 3 && station !== 'All Stations'}
@@ -165,65 +155,66 @@ const DashboardFilters = ({
                         size="sm"
                         className="p-0 ms-2"
                         onClick={() => isFavorite(station) ? removeFavorite(station) : addFavorite(station)}
-                        title={isFavorite(station) ? 'Remove from favorites' : 'Add to favorites'}
+                        title={isFavorite(station) ? t('filters.removeFavorite') : t('filters.addFavorite')}
+                        aria-label={isFavorite(station) ? t('filters.removeFavorite') : t('filters.addFavorite')}
                       >
                         {isFavorite(station) ? '⭐' : '☆'}
                       </Button>
                     )}
                   </div>
                 ))}
-                <small className="text-muted" style={{ fontSize: '0.7rem' }}>Select up to 3 stations</small>
+                <small className="text-muted" style={{ fontSize: '0.7rem' }}>{t('filters.selectUpTo3')}</small>
                 {favorites.length > 0 && (
                   <div className="mt-1">
-                    <small className="text-info" style={{ fontSize: '0.7rem' }}>Favorites: {favorites.join(', ')}</small>
+                    <small className="text-info" style={{ fontSize: '0.7rem' }}>{t('filters.favorites')}: {favorites.map(stationName).join(', ')}</small>
                   </div>
                 )}
               </Form.Group>
 
               {/* Data Type */}
               <Form.Group className="mb-2">
-                <Form.Label className="small mb-1">Data Type</Form.Label>
+                <Form.Label className="small mb-1">{t('filters.dataType')}</Form.Label>
                 <CustomDropdown
                   value={filters.dataType}
                   onChange={(value) => onFilterChange('dataType', value)}
                   options={[
-                    { value: 'default', label: 'Default' },
-                    { value: 'tides', label: 'Tidal Data' }
+                    { value: 'default', label: t('filters.dataDefault') },
+                    { value: 'tides', label: t('filters.dataTides') }
                   ]}
                 />
               </Form.Group>
 
               {/* Trendline Period */}
               <Form.Group className="mb-2">
-                <Form.Label className="small mb-1">Trendline Period</Form.Label>
+                <Form.Label className="small mb-1">{t('filters.trendline')}</Form.Label>
                 <CustomDropdown
                   value={filters.trendline}
                   onChange={(value) => onFilterChange('trendline', value)}
                   options={[
-                    { value: 'none', label: 'None' },
-                    { value: '7d', label: '7 Days' },
-                    { value: '30d', label: '30 Days' },
-                    { value: '90d', label: '90 Days' },
-                    { value: '1y', label: '1 Year' },
-                    { value: 'last_decade', label: 'Last Decade' },
-                    { value: 'last_two_decades', label: 'Last Two Decades' },
-                    { value: 'all', label: 'All Time' }
+                    { value: 'none', label: t('filters.none') },
+                    { value: '7d', label: t('filters.d7') },
+                    { value: '30d', label: t('filters.d30') },
+                    { value: '90d', label: t('filters.d90') },
+                    { value: '1y', label: t('filters.y1') },
+                    { value: 'last_decade', label: t('filters.lastDecade') },
+                    { value: 'last_two_decades', label: t('filters.lastTwoDecades') },
+                    { value: 'all', label: t('filters.allTime') }
                   ]}
                 />
               </Form.Group>
 
               {/* Analysis Type */}
               <Form.Group className="mb-2">
-                <Form.Label className="small mb-1">Analysis Type</Form.Label>
+                <Form.Label className="small mb-1">{t('filters.analysisType')}</Form.Label>
                 <CustomDropdown
                   value={filters.analysisType}
                   onChange={(value) => onFilterChange('analysisType', value)}
                   options={[
-                    { value: 'none', label: 'None' },
-                    { value: 'rolling_avg_3h', label: '3-Hour Average' },
-                    { value: 'rolling_avg_6h', label: '6-Hour Average' },
-                    { value: 'rolling_avg_24h', label: '24-Hour Average' },
-                    { value: 'all', label: 'All Analyses' }
+                    { value: 'none', label: t('filters.none') },
+                    { value: 'rolling_avg_3h', label: t('filters.avg3h') },
+                    { value: 'rolling_avg_6h', label: t('filters.avg6h') },
+                    { value: 'rolling_avg_24h', label: t('filters.avg24h') },
+                    { value: 'all', label: t('filters.allAnalyses') }
                   ]}
                 />
               </Form.Group>
@@ -496,13 +487,13 @@ const DashboardFilters = ({
               <Form.Group className="mb-2">
                 <Form.Check
                   type="checkbox"
-                  label="Show Anomalies"
+                  label={t('filters.showAnomalies')}
                   checked={filters.showAnomalies}
                   onChange={(e) => onFilterChange('showAnomalies', e.target.checked)}
                   className="small"
                 />
                 <small className="text-muted d-block" style={{ fontSize: '0.7rem' }}>
-                  Uses Israeli sea level monitoring rules
+                  {t('filters.anomaliesHint')}
                 </small>
               </Form.Group>
 
@@ -510,7 +501,7 @@ const DashboardFilters = ({
                 <Form.Check
                   type="checkbox"
                   id="sun-times-check"
-                  label="Show sunrise / sunset"
+                  label={t('filters.showSun')}
                   checked={filters.showSunTimes !== false}
                   onChange={(e) => onFilterChange('showSunTimes', e.target.checked)}
                   className="small"
@@ -519,7 +510,7 @@ const DashboardFilters = ({
 
               {/* Prediction Models */}
               <Form.Group className="mb-2">
-                <Form.Label className="small mb-1">Prediction Models</Form.Label>
+                <Form.Label className="small mb-1">{t('filters.predictionModels')}</Form.Label>
                 <div style={{
                   backgroundColor: '#0c1c35',
                   padding: '6px',
@@ -529,7 +520,7 @@ const DashboardFilters = ({
                   <Form.Check
                     type="checkbox"
                     id="kalman-check"
-                    label="Kalman Filter"
+                    label={t('filters.kalman')}
                     checked={filters.predictionModels?.includes('kalman_filter') || false}
                     onChange={() => onModelChange('kalman_filter')}
                     className="small"
@@ -537,7 +528,7 @@ const DashboardFilters = ({
                   <Form.Check
                     type="checkbox"
                     id="ensemble-check"
-                    label="Ensemble"
+                    label={t('filters.ensemble')}
                     checked={filters.predictionModels?.includes('ensemble') || false}
                     onChange={() => onModelChange('ensemble')}
                     className="small"
@@ -553,7 +544,7 @@ const DashboardFilters = ({
                 </div>
                 {selectedStations.length > 3 && filters.predictionModels.length > 0 && (
                   <small className="text-warning" style={{ fontSize: '0.7rem' }}>
-                    Max 3 stations
+                    {t('filters.max3')}
                   </small>
                 )}
               </Form.Group>
@@ -561,16 +552,16 @@ const DashboardFilters = ({
               {/* Forecast Period */}
               {filters.predictionModels.length > 0 && (
                 <Form.Group className="mb-2">
-                  <Form.Label className="small mb-1">Forecast Period</Form.Label>
+                  <Form.Label className="small mb-1">{t('filters.forecastPeriod')}</Form.Label>
                   <Form.Select
                     size="sm"
                     value={forecastValue}
                     onChange={(e) => onFilterChange('forecastHours', parseInt(e.target.value, 10))}
                   >
-                    {forecastOptions.map(([h, label]) => <option key={h} value={h}>{label}</option>)}
+                    {forecastOptions.map(([h, key]) => <option key={h} value={h}>{t(`filters.${key}`)}</option>)}
                   </Form.Select>
                   <small className="text-muted d-block mt-1">
-                    Current: {forecastValue} hours{maxHours <= 72 ? ' (up to 3 days)' : ''}
+                    {t('filters.currentHours', { n: forecastValue })}{maxHours <= 72 ? ` ${t('filters.upTo3Days')}` : ''}
                   </small>
                 </Form.Group>
               )}
@@ -585,7 +576,7 @@ const DashboardFilters = ({
                     onClick={onExportGraph}
                     style={{ fontSize: '0.75rem' }}
                   >
-                    Export Graph
+                    {t('filters.exportGraph')}
                   </Button>
                 </Col>
                 <Col>
@@ -596,7 +587,7 @@ const DashboardFilters = ({
                     onClick={onExportData}
                     style={{ fontSize: '0.75rem' }}
                   >
-                    Export Excel
+                    {t('filters.exportExcel')}
                   </Button>
                 </Col>
               </Row>
@@ -606,7 +597,7 @@ const DashboardFilters = ({
                     <Button variant="outline-secondary" size="sm" className="w-100 py-1"
                             onClick={onExportCsv} style={{ fontSize: '0.75rem' }}
                             title="Full-resolution CSV generated on the server (validated values)">
-                      Download CSV
+                      {t('filters.downloadCsv')}
                     </Button>
                   </Col>
                   {onExportRawCsv && calibrationHook && (
@@ -614,7 +605,7 @@ const DashboardFilters = ({
                       <Button variant="outline-secondary" size="sm" className="w-100 py-1"
                               onClick={onExportRawCsv} style={{ fontSize: '0.75rem' }}
                               title="Original logger values with each sample's offset and deleted flag (admins)">
-                        Raw CSV
+                        {t('filters.rawCsv')}
                       </Button>
                     </Col>
                   )}
@@ -622,8 +613,30 @@ const DashboardFilters = ({
               )}
             </Card.Body>
           </Card>
+  );
+
+  if (!isMobile) return <div id="filters-collapse">{body}</div>;
+
+  // Phones: a compact bar that opens the filters as a bottom sheet over the page
+  return (
+    <>
+      <button type="button" className="filters-bar" onClick={() => setFiltersOpen(true)}
+              aria-haspopup="dialog" aria-expanded={filtersOpen}>
+        <span className="filters-bar-icon" aria-hidden="true">⚙</span>
+        <span className="filters-bar-title">{t('filters.show')}</span>
+        <span className="filters-bar-summary">{summary}</span>
+        <span className="filters-bar-chevron" aria-hidden="true">▾</span>
+      </button>
+      <Offcanvas show={filtersOpen} onHide={() => setFiltersOpen(false)} placement="bottom"
+                 className="filters-sheet" aria-labelledby="filters-sheet-title">
+        <Offcanvas.Header closeButton closeVariant="white">
+          <Offcanvas.Title id="filters-sheet-title">{t('filters.filters')}</Offcanvas.Title>
+        </Offcanvas.Header>
+        <Offcanvas.Body>{body}</Offcanvas.Body>
+        <div className="filters-sheet-footer">
+          <Button variant="primary" className="w-100" onClick={() => setFiltersOpen(false)}>{t('filters.done')}</Button>
         </div>
-      </Collapse>
+      </Offcanvas>
     </>
   );
 };

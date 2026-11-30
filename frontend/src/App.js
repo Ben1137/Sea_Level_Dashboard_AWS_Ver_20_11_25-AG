@@ -6,11 +6,14 @@ import Dashboard from './components/Dashboard';
 import Disclaimer from './components/Disclaimer';
 import { AccessibilityProvider } from './contexts/AccessibilityContext';
 import { AuthProvider } from './auth/AuthProvider';
+import { I18nProvider } from './i18n';
 import 'bootstrap/dist/css/bootstrap.min.css';
 import './App.css';
+import './mobile.css';
 
 function App() {
   return (
+    <I18nProvider>
     <AccessibilityProvider>
       <AuthProvider>
       <QueryClientProvider client={queryClient}>
@@ -26,6 +29,7 @@ function App() {
       </QueryClientProvider>
       </AuthProvider>
     </AccessibilityProvider>
+    </I18nProvider>
   );
 }
 

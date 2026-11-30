@@ -1,7 +1,10 @@
 import React, { useState, useCallback, useMemo } from "react";
-import { format, addMonths, subMonths, startOfMonth, endOfMonth, eachDayOfInterval, isWithinInterval, isSameDay, addDays, subDays } from "date-fns";
+import { useI18n } from "../i18n";
+import { format as fmt, addMonths, subMonths, startOfMonth, endOfMonth, eachDayOfInterval, isWithinInterval, isSameDay, addDays, subDays } from "date-fns";
 
 const DateRangePicker = ({ startDate, endDate, onChange }) => {
+  const { t, dateLocale } = useI18n();
+  const format = (d, f) => fmt(d, f, { locale: dateLocale });
   const [isOpen, setIsOpen] = useState(false);
   const [tempStartDate, setTempStartDate] = useState(startDate);
   const [tempEndDate, setTempEndDate] = useState(endDate);
@@ -11,12 +14,12 @@ const DateRangePicker = ({ startDate, endDate, onChange }) => {
   const [showYearPicker, setShowYearPicker] = useState(false);
 
   const presetRanges = [
-    { label: "Today", getValue: () => [new Date(), new Date()] },
-    { label: "Yesterday", getValue: () => [subDays(new Date(), 1), subDays(new Date(), 1)] },
-    { label: "Last 7 Days", getValue: () => [subDays(new Date(), 6), new Date()] },
-    { label: "Last 30 Days", getValue: () => [subDays(new Date(), 29), new Date()] },
-    { label: "This Month", getValue: () => [startOfMonth(new Date()), new Date()] },
-    { label: "Last Month", getValue: () => [startOfMonth(subMonths(new Date(), 1)), endOfMonth(subMonths(new Date(), 1))] }
+    { label: t("dates.today"), getValue: () => [new Date(), new Date()] },
+    { label: t("dates.yesterday"), getValue: () => [subDays(new Date(), 1), subDays(new Date(), 1)] },
+    { label: t("dates.last7"), getValue: () => [subDays(new Date(), 6), new Date()] },
+    { label: t("dates.last30"), getValue: () => [subDays(new Date(), 29), new Date()] },
+    { label: t("dates.thisMonth"), getValue: () => [startOfMonth(new Date()), new Date()] },
+    { label: t("dates.lastMonth"), getValue: () => [startOfMonth(subMonths(new Date(), 1)), endOfMonth(subMonths(new Date(), 1))] }
   ];
 
   const daysInMonth = useMemo(() => {
@@ -71,10 +74,10 @@ const DateRangePicker = ({ startDate, endDate, onChange }) => {
   const nextMonth = () => setCurrentMonth(addMonths(currentMonth, 1));
   const prevMonth = () => setCurrentMonth(subMonths(currentMonth, 1));
 
-  const months = useMemo(() => [
-    "January", "February", "March", "April", "May", "June",
-    "July", "August", "September", "October", "November", "December"
-  ], []);
+  const months = useMemo(
+    () => Array.from({ length: 12 }, (_, m) => fmt(new Date(2024, m, 1), "LLLL", { locale: dateLocale })),
+    [dateLocale]
+  );
 
   const years = useMemo(() => {
     const currentYear = new Date().getFullYear();
@@ -117,7 +120,7 @@ const DateRangePicker = ({ startDate, endDate, onChange }) => {
              }}>
           <div className="row g-2">
             <div className="col-12 col-md-5 border-end pe-2">
-              <h6 className="mb-2 small">Quick Select</h6>
+              <h6 className="mb-2 small">{t("dates.quickSelect")}</h6>
               <div className="d-grid gap-1">
                 {presetRanges.map((range) => (
                   <button
@@ -203,7 +206,7 @@ const DateRangePicker = ({ startDate, endDate, onChange }) => {
               </div>
 
               <div className="row g-0 mb-1">
-                {["S", "M", "T", "W", "T", "F", "S"].map((day, i) => (
+                {[0, 1, 2, 3, 4, 5, 6].map((n) => format(new Date(2024, 0, 7 + n), "EEEEE")).map((day, i) => (
                   <div key={i} className="col text-center">
                     <small className="text-muted fw-bold" style={{ fontSize: '0.65rem' }}>{day}</small>
                   </div>
@@ -238,10 +241,10 @@ const DateRangePicker = ({ startDate, endDate, onChange }) => {
 
               <div className="d-flex justify-content-end gap-1 mt-2">
                 <button onClick={handleCancel} className="btn btn-sm btn-secondary px-2 py-1">
-                  Cancel
+                  {t("dates.cancel")}
                 </button>
                 <button onClick={handleApply} className="btn btn-sm btn-primary px-2 py-1">
-                  Apply
+                  {t("dates.apply")}
                 </button>
               </div>
             </div>

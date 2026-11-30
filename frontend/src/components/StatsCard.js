@@ -9,18 +9,19 @@ const StatsCard = ({ label, value, unit = '', colorClass = '', isMobile = false,
   const cardColor = colorClass || color;
   
   // Determine font sizes based on screen size
-  const labelSize = isMobile ? '0.75rem' : '0.9rem';
-  const valueSize = isMobile ? '1.2rem' : '2rem';
-  const unitSize = isMobile ? '0.8rem' : '1rem';
+  // Phones: four compact tiles in a 2 x 2 grid (see mobile.css)
+  const labelSize = isMobile ? '0.62rem' : '0.9rem';
+  const valueSize = isMobile ? '1.1rem' : '2rem';
+  const unitSize = isMobile ? '0.7rem' : '1rem';
   
   return (
     <Card className={`stat-card ${cardColor}`} style={{ height: '100%' }}>
-      <Card.Body style={{ padding: isMobile ? '10px' : '15px' }}>
+      <Card.Body style={{ padding: isMobile ? '6px 10px' : '15px' }}>
         <div 
           className="stat-label" 
           style={{ 
             fontSize: labelSize,
-            marginBottom: isMobile ? '4px' : '8px',
+            marginBottom: isMobile ? '2px' : '8px',
             whiteSpace: 'nowrap',
             overflow: 'hidden',
             textOverflow: 'ellipsis'
@@ -44,7 +45,7 @@ const StatsCard = ({ label, value, unit = '', colorClass = '', isMobile = false,
               className="stat-unit" 
               style={{ 
                 fontSize: unitSize,
-                marginLeft: '4px'
+                marginInlineStart: '4px'
               }}
             >
               {cardUnit}

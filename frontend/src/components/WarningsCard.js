@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
+import { useI18n } from '../i18n';
 
 const WarningsCard = ({ apiBaseUrl }) => {
+  const { t } = useI18n();
   const [warnings, setWarnings] = useState([]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -143,7 +145,7 @@ const WarningsCard = ({ apiBaseUrl }) => {
               borderRadius: '3px', 
               fontSize: '0.7em', 
               fontWeight: 'bold',
-              marginRight: '6px'
+              marginInlineEnd: '6px'
             }}
           >
             {badge.text}
@@ -159,7 +161,7 @@ const WarningsCard = ({ apiBaseUrl }) => {
               borderRadius: '3px',
               fontSize: '0.7em',
               fontWeight: 'bold',
-              marginRight: '6px'
+              marginInlineEnd: '6px'
             }}
           >
             🌊 SEA
@@ -189,7 +191,7 @@ const WarningsCard = ({ apiBaseUrl }) => {
     <div 
       className="stats-card" 
       style={{ 
-        borderLeft: `4px solid ${color}`,
+        borderInlineStart: `4px solid ${color}`,
         minHeight: isMobile && !isExpanded ? '60px' : 'auto',
         maxHeight: isMobile && !isExpanded ? '60px' : 'none',
         overflow: 'hidden',
@@ -199,11 +201,11 @@ const WarningsCard = ({ apiBaseUrl }) => {
       <div className="card-body" style={{ padding: isMobile ? '8px 12px' : '12px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
           <h6 className="card-title mb-0" style={{ color, fontSize: isMobile ? '0.85rem' : '1rem' }}>
-            ⚠️ IMS ALERTS ({warningCount}){seaCount > 0 && !isMobile ? ` · 🌊 ${seaCount} sea` : ''}
+            ⚠️ {t('alerts.title')} ({warningCount}){seaCount > 0 && !isMobile ? ` · 🌊 ${seaCount} sea` : ''}
           </h6>
           {isMobile && isExpanded && warningCount > 1 && (
             <div style={{ fontSize: '0.7rem', color: '#4dabf5' }}>
-              {currentIndex + 1}/{warningCount} • Swipe ↔️
+              {currentIndex + 1}/{warningCount} • {t('alerts.swipe')} ↔️
             </div>
           )}
         </div>
@@ -211,11 +213,11 @@ const WarningsCard = ({ apiBaseUrl }) => {
         <div style={{ fontSize: isMobile ? '0.75rem' : '0.85rem', lineHeight: '1.4' }}>
           {warningCount === 0 && fetchFailed ? (
             <div className="text-warning">
-              IMS alerts unavailable - retrying
+              {t('alerts.unavailable')}
             </div>
           ) : warningCount === 0 ? (
             <div className="text-success">
-              ✓ No Active Warnings
+              ✓ {t('alerts.none')}
             </div>
           ) : isMobile && !isExpanded ? (
             <div style={{ color: 'white' }}>

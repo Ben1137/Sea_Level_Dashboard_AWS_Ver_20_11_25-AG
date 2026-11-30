@@ -1,0 +1,53 @@
+const it = {
+  app: { title: 'Monitoraggio del livello del mare', titleShort: 'Livello del mare' },
+  header: { language: 'Lingua' },
+  station: { Acre: 'Acri', Haifa: 'Haifa', Yafo: 'Giaffa', Ashdod: 'Ashdod', Ashkelon: 'Ascalona', Eilat: 'Eilat' },
+  kpi: { currentLevel: 'Livello attuale', change24h: 'Variazione 24 h', avgTemp: 'Temp. media', anomalies: 'Anomalie' },
+  tabs: {
+    graph: 'Grafico', table: 'Tabella', map: 'Mappa', waves: 'Previsione onde', mariners: 'Bollettino del mare',
+    reports: 'Rapporti', users: 'Utenti', historical: 'Storico', forecast: 'Previsione',
+  },
+  filters: {
+    filters: 'Filtri', show: 'Filtri', done: 'Mostra risultati', dateRange: 'Intervallo di date',
+    stations: 'Stazioni ({n}/3)', allStations: 'Tutte le stazioni', selectUpTo3: 'Seleziona fino a 3 stazioni',
+    favorites: 'Preferiti', addFavorite: 'Aggiungi ai preferiti', removeFavorite: 'Rimuovi dai preferiti',
+    dataType: 'Tipo di dati', dataDefault: 'Misurati', dataTides: 'Maree',
+    trendline: 'Linea di tendenza', none: 'Nessuna', d7: '7 giorni', d30: '30 giorni', d90: '90 giorni', y1: '1 anno',
+    lastDecade: 'Ultimo decennio', lastTwoDecades: 'Ultimi due decenni', allTime: 'Tutto il periodo',
+    analysisType: 'Tipo di analisi', avg3h: 'Media 3 ore', avg6h: 'Media 6 ore', avg24h: 'Media 24 ore',
+    allAnalyses: 'Tutte le analisi',
+    showAnomalies: 'Mostra anomalie', anomaliesHint: 'Secondo le regole israeliane di monitoraggio del livello del mare',
+    showSun: 'Mostra alba / tramonto',
+    predictionModels: 'Modelli di previsione', kalman: 'Filtro di Kalman', ensemble: 'Ensemble', arima: 'ARIMA',
+    max3: 'Massimo 3 stazioni',
+    forecastPeriod: 'Orizzonte di previsione', h24: '24 ore', h48: '48 ore (2 giorni)', h72: '72 ore (3 giorni)',
+    week1: '1 settimana', weeks2: '2 settimane', currentHours: 'Selezionato: {n} ore', upTo3Days: '(fino a 3 giorni)',
+    exportGraph: 'Esporta grafico', exportExcel: 'Esporta in Excel', downloadCsv: 'Scarica CSV', rawCsv: 'CSV grezzo',
+    freePlan: 'Piano gratuito: dati fino al {date}.', upgradeLive: 'Passa ai dati in tempo reale', premiumLive: 'Premium mostra i dati in tempo reale.',
+  },
+  dates: {
+    quickSelect: 'Selezione rapida', today: 'Oggi', yesterday: 'Ieri', last7: 'Ultimi 7 giorni', last30: 'Ultimi 30 giorni',
+    thisMonth: 'Questo mese', lastMonth: 'Mese scorso', apply: 'Applica', cancel: 'Annulla', from: 'Dal', to: 'Al',
+  },
+  common: {
+    loading: 'Caricamento dati...', noDataSelect: 'Nessun dato. Seleziona una stazione.',
+    noData: 'Nessun dato', fullScreen: 'Schermo intero', exitFullScreen: 'Esci da schermo intero',
+    loadingForecast: 'Caricamento previsione...', loadingMap: 'Caricamento mappa...',
+    noPredictions: 'Nessuna previsione. Seleziona un modello di previsione.',
+  },
+  table: {
+    station: 'Stazione', dateTime: 'Data/ora', tide: 'Marea', level: 'Livello (m)', seaLevel: 'Livello del mare (m)',
+    temperature: 'Temperatura (°C)', anomaly: 'Anomalia', trendline: 'Tendenza', analysis: 'Analisi',
+    model: 'Modello', predicted: 'Livello previsto (m)', type: 'Tipo', uncertainty: 'Incertezza', high: 'Alta', low: 'Bassa',
+  },
+  chart: { axis: 'Livello del mare (m)', sunLegend: 'alba ↑ / tramonto ↓' },
+  alerts: { title: 'Allerte IMS', swipe: 'Scorri', unavailable: 'Allerte non disponibili - nuovo tentativo', none: 'Nessuna allerta attiva' },
+  auth: {
+    signIn: 'Accedi con Google', prompt: 'Accedi con il tuo account Google per vedere i dati delle stazioni.',
+    plans: 'Gratuito: dati fino a mezzanotte e previsioni a 3 giorni. Premium: dati in tempo reale ogni minuto.',
+    contact: "Se non riesci ad accedere, contatta l'Istituto cartografico israeliano.", signingIn: 'Accesso in corso…',
+    signOut: 'Esci', admin: 'Admin', premium: 'Premium', free: 'Gratuito', upgrade: 'Passa a Premium',
+  },
+  footer: { rights: '{year} Istituto cartografico israeliano. Tutti i diritti riservati.', disclaimer: 'Note legali' },
+};
+export default it;
