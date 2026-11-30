@@ -1,19 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { useI18n } from '../i18n';
+import { describeWarning } from '../utils/imsWarnings';
 
 const SEVERITY_COLOR = { red: '#dc3545', orange: '#fd7e14', yellow: '#ffc107' };
 const ZONE_ICON = { sea: '🌊', aviation: '✈️', general: '⚠️' };
 const IMS_PAGE = { he: 'he', ar: 'ar' };
 
-// Severity from the structured field, else from the RSS text (fallback source)
-const severityOf = (w) => {
-  if (SEVERITY_COLOR[w.severity]) return w.severity;
-  const m = /\b(red|orange|yellow)\b/i.exec(w.description || '');
-  return m ? m[1].toLowerCase() : 'info';
-};
-
 const WarningsCard = ({ apiBaseUrl }) => {
-  const { t, lang, locale } = useI18n();
+  const { t, lang } = useI18n();
   const [warnings, setWarnings] = useState([]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -65,33 +59,6 @@ const WarningsCard = ({ apiBaseUrl }) => {
     }
   }, [warnings.length, isMobile, isExpanded]);
 
-  const fmtTime = (iso) => {
-    if (!iso) return '';
-    const d = new Date(iso);
-    if (isNaN(d)) return '';
-    return d.toLocaleString(locale, {
-      timeZone: 'Asia/Jerusalem', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit',
-    });
-  };
-
-  // Headline in the UI language, built from the structured IMS fields
-  const headline = (w) => {
-    const sev = severityOf(w);
-    const typeName = w.type_id ? t(`ims.warn.types.${w.type_id}`) : '';
-    const type = typeName && !typeName.startsWith('ims.') ? typeName : (w.title_clean || w.type || '');
-    const zones = (w.zones || []).map(z => t(`ims.warn.zones.${z}`)).join(', ');
-    const when = w.upcoming && w.valid_from
-      ? `${t('ims.warn.from', { time: fmtTime(w.valid_from) })} ${t('ims.warn.until', { time: fmtTime(w.valid_until) })}`
-      : (w.valid_until ? t('ims.warn.until', { time: fmtTime(w.valid_until) }) : '');
-    return { sev, type, zones, when, level: t(`ims.warn.${w.early ? 'early' : 'level'}.${sev}`) };
-  };
-
-  // Full IMS text: Hebrew for he, English otherwise (IMS publishes only these two)
-  const imsText = (w) => {
-    const text = lang === 'he' && w.text_he ? w.text_he : (w.text_en || w.description || '');
-    return text.replace(/^update:\s*/i, '');
-  };
-
   const handleTouchStart = (e) => { setTouchEnd(null); setTouchStart(e.targetTouches[0].clientX); };
   const handleTouchMove = (e) => setTouchEnd(e.targetTouches[0].clientX);
   const handleTouchEnd = () => {
@@ -109,11 +76,8 @@ const WarningsCard = ({ apiBaseUrl }) => {
   );
 
   const renderWarning = (w, index, compact) => {
-    const h = headline(w);
+    const h = describeWarning(w, lang);
     const color = SEVERITY_COLOR[h.sev] || '#0d6efd';
-    const cat = w.category || 'general';
-    const detail = imsText(w);
-    const showDetail = !compact && detail && (lang === 'he' || lang === 'en' || isExpanded);
     return (
       <div
         key={w.id || index}
@@ -123,25 +87,25 @@ const WarningsCard = ({ apiBaseUrl }) => {
         onTouchEnd={handleTouchEnd}
         style={{
           cursor: 'pointer', padding: '2px 0',
-          marginBottom: compact ? 0 : '8px',
+          marginBottom: compact ? 0 : '10px',
           touchAction: isExpanded && warnings.length > 1 ? 'pan-x' : 'auto',
           opacity: w.upcoming ? 0.85 : 1,
         }}
       >
         <div style={{ whiteSpace: compact ? 'nowrap' : 'normal', overflow: 'hidden', textOverflow: 'ellipsis' }}>
           {badge(color, h.level, h.level, h.sev === 'yellow' ? '#212529' : 'white')}
-          {cat !== 'general' && badge(cat === 'sea' ? '#0d6efd' : '#6c757d', `${ZONE_ICON[cat]} ${t(`ims.warn.cat.${cat}`)}`)}
+          {h.category !== 'general' && badge(h.category === 'sea' ? '#0d6efd' : '#6c757d', `${ZONE_ICON[h.category]} ${h.categoryLabel}`)}
           {w.upcoming && badge('#495057', t('ims.warn.upcoming'))}
+          <span>– </span>
           <strong>{h.type}</strong>
+          {h.typeEn && h.typeEn !== h.type && <span style={{ color: '#cfd8e3' }}> ({h.typeEn})</span>}
           {h.zones && <span> · {h.zones}</span>}
-          {h.when && <span style={{ color: '#9ec5fe' }}> · {h.when}</span>}
+          {h.validity && <span style={{ color: '#9ec5fe' }}> · {h.validity}</span>}
         </div>
-        {showDetail && (
-          <div style={{ fontSize: '0.9em', color: '#cfd8e3', marginTop: '2px' }}
-               dir={lang === 'he' ? 'rtl' : 'ltr'}
-               title={lang !== 'he' && lang !== 'en' ? t('ims.warn.original') : undefined}>
-            {lang !== 'he' && lang !== 'en' && <em>{t('ims.warn.original')}: </em>}
-            {detail}
+        {!compact && h.sentence && (
+          <div style={{ fontSize: '0.92em', color: '#cfd8e3', marginTop: '2px' }}
+               title={h.original ? `${t('ims.warn.original')}: ${h.original}` : undefined}>
+            {h.sentence}
           </div>
         )}
       </div>
@@ -161,7 +125,7 @@ const WarningsCard = ({ apiBaseUrl }) => {
   const warningCount = warnings.length;
   const seaCount = warnings.filter(w => w.category === 'sea').length;
   const top = warnings[isMobile && isExpanded ? currentIndex : 0];
-  const color = top ? (SEVERITY_COLOR[severityOf(top)] || '#0d6efd') : '#28a745';
+  const color = top ? (SEVERITY_COLOR[describeWarning(top, lang).sev] || '#0d6efd') : '#28a745';
   const collapsed = isMobile && !isExpanded;
 
   return (
