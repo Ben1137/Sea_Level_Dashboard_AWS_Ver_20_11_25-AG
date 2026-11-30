@@ -1,0 +1,89 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  Sea Level Dashboard - the environment's VPC, per the MAPI network design
+  (AWS_Network_Architecture_Updated_V3.xlsx, sheet "SysAdmin Addresses"): one /24 per environment,
+  two private /25 subnets in two availability zones, no internet gateway and no NAT.
+  Deploy once in each account (il-central-1) BEFORE infra/template.yaml, only if the network team
+  does not create the VPC itself. The network team then attaches it to the transit gateway / VPN and
+  adds the route to the on-prem network in PrivateRouteTable.
+  Accounts: dev = M-Mapi-Miflas-Dev (341221860510), stg = M-Mapi-Miflas-Stage (979237820419),
+  prod = M-Mapi-Miflas-Prod (758645618861).
+
+Parameters:
+  Env:
+    Type: String
+    AllowedValues: [dev, stg, prod]
+  VpcCidr:
+    Type: String
+    Default: ''
+    Description: Leave empty for the allocated range (dev 10.26.24.0/24, stg 10.26.25.0/24, prod 10.26.23.0/24)
+
+Mappings:
+  Allocation:
+    dev:  { Cidr: 10.26.24.0/24, Name: M-Mapi-Miflas-dev }
+    stg:  { Cidr: 10.26.25.0/24, Name: M-Mapi-Miflas-stage }
+    prod: { Cidr: 10.26.23.0/24, Name: M-Mapi-Miflas-Prod }
+
+Conditions:
+  DefaultCidr: !Equals [!Ref VpcCidr, '']
+
+Resources:
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: !If [DefaultCidr, !FindInMap [Allocation, !Ref Env, Cidr], !Ref VpcCidr]
+      EnableDnsSupport: true      # required for the private DNS of the interface VPC endpoints
+      EnableDnsHostnames: true
+      Tags:
+        - { Key: Name, Value: !FindInMap [Allocation, !Ref Env, Name] }
+        - { Key: Project, Value: sealevel }
+        - { Key: Env, Value: !Ref Env }
+
+  PrivateSubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      AvailabilityZone: !Select [0, !GetAZs '']
+      CidrBlock: !Select [0, !Cidr [!GetAtt Vpc.CidrBlock, 2, 7]]   # first /25
+      MapPublicIpOnLaunch: false
+      Tags:
+        - { Key: Name, Value: !Sub 'sealevel-${Env}-private-subnet-a' }
+
+  PrivateSubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      AvailabilityZone: !Select [1, !GetAZs '']
+      CidrBlock: !Select [1, !Cidr [!GetAtt Vpc.CidrBlock, 2, 7]]   # second /25
+      MapPublicIpOnLaunch: false
+      Tags:
+        - { Key: Name, Value: !Sub 'sealevel-${Env}-private-subnet-b' }
+
+  # One route table for both subnets: local routes only. The network team adds the on-prem route
+  # (transit gateway / virtual private gateway) here. The app stack adds the S3 gateway endpoint.
+  PrivateRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+      Tags:
+        - { Key: Name, Value: !Sub 'sealevel-${Env}-private-rt' }
+
+  SubnetARouteTable:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: { SubnetId: !Ref PrivateSubnetA, RouteTableId: !Ref PrivateRouteTable }
+
+  SubnetBRouteTable:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: { SubnetId: !Ref PrivateSubnetB, RouteTableId: !Ref PrivateRouteTable }
+
+Outputs:
+  VpcId:
+    Value: !Ref Vpc
+  VpcCidr:
+    Value: !GetAtt Vpc.CidrBlock
+  PrivateSubnetIds:
+    Description: VPC_ID / PRIVATE_SUBNET_IDS for infra/params.<env>.env
+    Value: !Join [',', [!Ref PrivateSubnetA, !Ref PrivateSubnetB]]
+  PrivateRouteTableIds:
+    Description: PRIVATE_ROUTE_TABLE_IDS for infra/params.<env>.env (CREATE_VPC_ENDPOINTS=true)
+    Value: !Ref PrivateRouteTable
