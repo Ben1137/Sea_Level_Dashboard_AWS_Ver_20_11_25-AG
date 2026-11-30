@@ -8,10 +8,14 @@ import {
   parseWaveHeight, 
   formatPressure, 
   formatVisibility,
-  parseSwellInfo 
+  parseSwellInfo,
+  locationName,
+  forecastTitle
 } from '../utils/imsCodeTranslations';
+import { useI18n } from '../i18n';
 
 const MarinersForecastView = ({ apiBaseUrl, isFullscreen = false }) => {
+  const { t, lang, locale } = useI18n();
   const [forecastData, setForecastData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -60,7 +64,7 @@ const MarinersForecastView = ({ apiBaseUrl, isFullscreen = false }) => {
   }, [fetchForecastData]);
 
   const formatDateTime = (dateTimeStr) => {
-    return new Date(dateTimeStr).toLocaleString('en-IL', {
+    return new Date(dateTimeStr).toLocaleString(locale, {
       year: 'numeric',
       month: '2-digit',
       day: '2-digit',
@@ -74,28 +78,28 @@ const MarinersForecastView = ({ apiBaseUrl, isFullscreen = false }) => {
     
     const csvData = [];
     csvData.push([
-      'Location', 'Period From', 'Period To', 'Pressure (hPa)', 
-      'Sea Status & Waves', 'Wind', 'Visibility (NM)', 'Weather', 'Swell'
+      t('ims.location'), t('ims.period'), t('ims.to'), t('ims.pressure'),
+      t('ims.seaStatus'), t('ims.wind'), t('ims.visibility'), t('ims.weather'), t('ims.swell')
     ]);
     
     forecastData.locations.forEach(location => {
       location.forecasts.forEach(forecast => {
         csvData.push([
-          `${location.name_eng} (${location.name_heb})`,
+          `${locationName(location, lang)} (${lang === 'he' ? location.name_eng : location.name_heb})`,
           formatDateTime(forecast.from),
           formatDateTime(forecast.to),
           forecast.elements['Pressure'] ? 
-            formatPressure(forecast.elements['Pressure']) : 'N/A',
+            formatPressure(forecast.elements['Pressure'], lang) : t('ims.na'),
           forecast.elements['Sea status and waves height'] ? 
-            parseWaveHeight(forecast.elements['Sea status and waves height']) : 'N/A',
+            parseWaveHeight(forecast.elements['Sea status and waves height'], lang) : t('ims.na'),
           forecast.elements['Wind direction and speed'] ? 
-            parseWindInfo(forecast.elements['Wind direction and speed']) : 'N/A',
+            parseWindInfo(forecast.elements['Wind direction and speed'], lang) : t('ims.na'),
           forecast.elements['Visibility'] ? 
-            formatVisibility(forecast.elements['Visibility']) : 'N/A',
+            formatVisibility(forecast.elements['Visibility'], lang) : t('ims.na'),
           forecast.elements['Weather code'] ? 
-            translateWeatherCode(forecast.elements['Weather code']) : 'N/A',
+            translateWeatherCode(forecast.elements['Weather code'], lang) : t('ims.na'),
           forecast.elements['Swell'] ? 
-            parseSwellInfo(forecast.elements['Swell']) : 'N/A'
+            parseSwellInfo(forecast.elements['Swell'], lang) : t('ims.na')
         ]);
       });
     });
@@ -104,14 +108,15 @@ const MarinersForecastView = ({ apiBaseUrl, isFullscreen = false }) => {
       row.map(cell => `"${cell}"`).join(',')
     ).join('\n');
     
-    const blob = new Blob([csvContent], { type: 'text/csv' });
+    const blob = new Blob(['\ufeff' + csvContent], { type: 'text/csv;charset=utf-8' }); // BOM: Excel reads Hebrew/Arabic/Russian correctly
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
     a.download = `mariners_forecast_${new Date().toISOString().split('T')[0]}.csv`;
     a.click();
     URL.revokeObjectURL(url);
-  }, [forecastData]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [forecastData, lang]);
 
   useEffect(() => {
     const handleExportEvent = () => exportTable();
@@ -123,7 +128,7 @@ const MarinersForecastView = ({ apiBaseUrl, isFullscreen = false }) => {
     return (
       <div className="text-center p-5">
         <Spinner animation="border" variant="primary" />
-        <p className="mt-2">Loading mariners forecast...</p>
+        <p className="mt-2">{t('ims.loadingMariners')}</p>
       </div>
     );
   }
@@ -131,7 +136,7 @@ const MarinersForecastView = ({ apiBaseUrl, isFullscreen = false }) => {
   if (error) {
     return (
       <div className="text-center p-5">
-        <p className="text-danger">Error: {error}</p>
+        <p className="text-danger">{t('ims.error', { msg: error })}</p>
       </div>
     );
   }
@@ -139,7 +144,7 @@ const MarinersForecastView = ({ apiBaseUrl, isFullscreen = false }) => {
   if (!forecastData || !forecastData.locations) {
     return (
       <div className="text-center p-5">
-        <p>No mariners forecast data available</p>
+        <p>{t('ims.noData')}</p>
       </div>
     );
   }
@@ -153,14 +158,13 @@ const MarinersForecastView = ({ apiBaseUrl, isFullscreen = false }) => {
             <Row>
               <Col>
                 <h5 className="mb-1" style={{ fontSize: isMobile ? '1rem' : '1.25rem' }}>
-                  {forecastData.metadata?.title}
+                  {forecastTitle(forecastData.metadata?.title, lang)}
                 </h5>
                 <small style={{
                   color: '#FFFFFF',
                   fontSize: isMobile ? '0.75rem' : '0.875rem'
                 }}>
-                  {forecastData.metadata?.organization} |
-                  Issued: {formatDateTime(forecastData.metadata?.issue_datetime)}
+                  {lang === 'en' ? forecastData.metadata?.organization : t('ims.org')} | {t('ims.issued')}: {formatDateTime(forecastData.metadata?.issue_datetime)}
                 </small>
               </Col>
               <Col xs="auto">
@@ -170,7 +174,7 @@ const MarinersForecastView = ({ apiBaseUrl, isFullscreen = false }) => {
                   onClick={fetchForecastData}
                   disabled={loading}
                 >
-                  {loading ? <Spinner size="sm" /> : '🔄'} Refresh
+                  {loading ? <Spinner size="sm" /> : '🔄'} {t('ims.refresh')}
                 </Button>
               </Col>
             </Row>
@@ -185,7 +189,7 @@ const MarinersForecastView = ({ apiBaseUrl, isFullscreen = false }) => {
           onSelect={(k) => setActiveTab(k)}
           className="mb-3"
         >
-        <Tab eventKey="table" title="Table View">
+        <Tab eventKey="table" title={t('ims.tableView')}>
           {activeTab === 'table' && (
             <div style={{ 
               overflowX: 'auto',
@@ -202,14 +206,14 @@ const MarinersForecastView = ({ apiBaseUrl, isFullscreen = false }) => {
               >
                 <thead style={{ backgroundColor: '#1e3c72' }}>
                   <tr>
-                    <th style={{ minWidth: '150px' }}>📍 Location</th>
-                    <th style={{ minWidth: '160px' }}>⏰ Period</th>
-                    <th style={{ minWidth: '100px' }}>🌡️ Pressure (hPa)</th>
-                    <th style={{ minWidth: '180px' }}>🌊 Sea Status</th>
-                    <th style={{ minWidth: '150px' }}>💨 Wind</th>
-                    <th style={{ minWidth: '100px' }}>👁️ Visibility (nm)</th>
-                    <th style={{ minWidth: '130px' }}>☁️ Weather</th>
-                    <th style={{ minWidth: '100px' }}>🌀 Swell</th>
+                    <th style={{ minWidth: '150px' }}>📍 {t('ims.location')}</th>
+                    <th style={{ minWidth: '160px' }}>⏰ {t('ims.period')}</th>
+                    <th style={{ minWidth: '100px' }}>🌡️ {t('ims.pressure')}</th>
+                    <th style={{ minWidth: '180px' }}>🌊 {t('ims.seaStatus')}</th>
+                    <th style={{ minWidth: '150px' }}>💨 {t('ims.wind')}</th>
+                    <th style={{ minWidth: '100px' }}>👁️ {t('ims.visibility')}</th>
+                    <th style={{ minWidth: '130px' }}>☁️ {t('ims.weather')}</th>
+                    <th style={{ minWidth: '100px' }}>🌀 {t('ims.swell')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -217,53 +221,53 @@ const MarinersForecastView = ({ apiBaseUrl, isFullscreen = false }) => {
                     location.forecasts.map((forecast, idx) => (
                       <tr key={`${location.id}-${idx}`}>
                         <td>
-                          <strong>{location.name_eng}</strong>
+                          <strong>{locationName(location, lang)}</strong>
                           <br />
-                          <small style={{ color: '#FFFFFF' }}>{location.name_heb}</small>
+                          <small style={{ color: '#FFFFFF' }}>{lang === 'he' ? location.name_eng : location.name_heb}</small>
                         </td>
                         <td>
                           <small>
                             {formatDateTime(forecast.from)}
                             <br />
-                            to
+                            {t('ims.to')}
                             <br />
                             {formatDateTime(forecast.to)}
                           </small>
                         </td>
                         <td>
                           {forecast.elements['Pressure'] ? 
-                            formatPressure(forecast.elements['Pressure']) : 
-                            'N/A'
+                            formatPressure(forecast.elements['Pressure'], lang) : 
+                            t('ims.na')
                           }
                         </td>
                         <td>
                           {forecast.elements['Sea status and waves height'] ? 
-                            parseWaveHeight(forecast.elements['Sea status and waves height']) : 
-                            'N/A'
+                            parseWaveHeight(forecast.elements['Sea status and waves height'], lang) : 
+                            t('ims.na')
                           }
                         </td>
                         <td>
                           {forecast.elements['Wind direction and speed'] ? 
-                            parseWindInfo(forecast.elements['Wind direction and speed']) : 
-                            'N/A'
+                            parseWindInfo(forecast.elements['Wind direction and speed'], lang) : 
+                            t('ims.na')
                           }
                         </td>
                         <td>
                           {forecast.elements['Visibility'] ? 
-                            formatVisibility(forecast.elements['Visibility']) : 
-                            'N/A'
+                            formatVisibility(forecast.elements['Visibility'], lang) : 
+                            t('ims.na')
                           }
                         </td>
                         <td>
                           {forecast.elements['Weather code'] ? 
-                            translateWeatherCode(forecast.elements['Weather code']) : 
-                            'N/A'
+                            translateWeatherCode(forecast.elements['Weather code'], lang) : 
+                            t('ims.na')
                           }
                         </td>
                         <td>
                           {forecast.elements['Swell'] ? 
-                            parseSwellInfo(forecast.elements['Swell']) : 
-                            'N/A'
+                            parseSwellInfo(forecast.elements['Swell'], lang) : 
+                            t('ims.na')
                           }
                         </td>
                       </tr>
@@ -275,7 +279,7 @@ const MarinersForecastView = ({ apiBaseUrl, isFullscreen = false }) => {
           )}
         </Tab>
         
-        <Tab eventKey="map" title="Map View">
+        <Tab eventKey="map" title={t('ims.mapView')}>
           <div 
             style={{ 
               width: '100%', 
@@ -324,14 +328,14 @@ const MarinersForecastView = ({ apiBaseUrl, isFullscreen = false }) => {
           >
             <thead>
               <tr>
-                <th>Valid Time</th>
-                <th>Location</th>
-                <th>Wind</th>
-                <th>Wave Height</th>
-                <th>Pressure</th>
-                <th>Visibility</th>
-                <th>Weather</th>
-                <th>Swell</th>
+                <th>{t('ims.validTime')}</th>
+                <th>{t('ims.location')}</th>
+                <th>{t('ims.wind')}</th>
+                <th>{t('ims.waveHeight')}</th>
+                <th>{t('ims.pressure')}</th>
+                <th>{t('ims.visibility')}</th>
+                <th>{t('ims.weather')}</th>
+                <th>{t('ims.swell')}</th>
               </tr>
             </thead>
             <tbody>
@@ -344,44 +348,44 @@ const MarinersForecastView = ({ apiBaseUrl, isFullscreen = false }) => {
                       </small>
                     </td>
                     <td>
-                      <strong>{location.name_eng}</strong>
+                      <strong>{locationName(location, lang)}</strong>
                       <br />
-                      <small>{location.name_heb}</small>
+                      <small>{lang === 'he' ? location.name_eng : location.name_heb}</small>
                     </td>
                     <td>
                       {forecast.elements['Wind direction and speed'] ?
-                        parseWindInfo(forecast.elements['Wind direction and speed']) :
-                        'N/A'
+                        parseWindInfo(forecast.elements['Wind direction and speed'], lang) :
+                        t('ims.na')
                       }
                     </td>
                     <td>
                       {forecast.elements['Sea status and waves height'] ?
-                        parseWaveHeight(forecast.elements['Sea status and waves height']) :
-                        'N/A'
+                        parseWaveHeight(forecast.elements['Sea status and waves height'], lang) :
+                        t('ims.na')
                       }
                     </td>
                     <td>
                       {forecast.elements['Pressure'] ?
-                        formatPressure(forecast.elements['Pressure']) :
-                        'N/A'
+                        formatPressure(forecast.elements['Pressure'], lang) :
+                        t('ims.na')
                       }
                     </td>
                     <td>
                       {forecast.elements['Visibility'] ?
-                        formatVisibility(forecast.elements['Visibility']) :
-                        'N/A'
+                        formatVisibility(forecast.elements['Visibility'], lang) :
+                        t('ims.na')
                       }
                     </td>
                     <td>
                       {forecast.elements['Weather code'] ?
-                        translateWeatherCode(forecast.elements['Weather code']) :
-                        'N/A'
+                        translateWeatherCode(forecast.elements['Weather code'], lang) :
+                        t('ims.na')
                       }
                     </td>
                     <td>
                       {forecast.elements['Swell'] ?
-                        parseSwellInfo(forecast.elements['Swell']) :
-                        'N/A'
+                        parseSwellInfo(forecast.elements['Swell'], lang) :
+                        t('ims.na')
                       }
                     </td>
                   </tr>
@@ -424,7 +428,7 @@ const MarinersForecastView = ({ apiBaseUrl, isFullscreen = false }) => {
             rel="noopener noreferrer"
             style={{ color: '#666', textDecoration: 'none' }}
           >
-            IMS Mariners Forecast ©
+            {t('ims.imsMariners')} ©
           </a>
         </small>
         </div>

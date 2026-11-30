@@ -1,9 +1,11 @@
 import { API_BASE_URL } from '../config';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Card, Row, Col, Badge, Spinner, Button } from 'react-bootstrap';
-import { parseWaveHeight, parseWindInfo, getWaveRiskColor, getWindRiskColor } from '../utils/imsCodeTranslations';
+import { parseWaveHeight, parseWindInfo, getWaveRiskColor, getWindRiskColor, locationName, forecastTitle } from '../utils/imsCodeTranslations';
+import { useI18n } from '../i18n';
 
 const SeaForecastView = ({ apiBaseUrl }) => {
+  const { t, lang, locale, stationName } = useI18n();
   const [forecastData, setForecastData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -44,7 +46,7 @@ const SeaForecastView = ({ apiBaseUrl }) => {
   }, [fetchForecastData]);
 
   const formatDateTime = (dateTimeStr) => {
-    return new Date(dateTimeStr).toLocaleString('en-IL', {
+    return new Date(dateTimeStr).toLocaleString(locale, {
       year: 'numeric',
       month: '2-digit',
       day: '2-digit',
@@ -80,9 +82,10 @@ const SeaForecastView = ({ apiBaseUrl }) => {
 
   const formatUvDisplay = (uvInfo) => {
     if (!uvInfo || uvInfo.value === null || uvInfo.value === undefined || uvInfo.value === '') {
-      return 'N/A';
+      return t('ims.na');
     }
-    const base = uvInfo.display || `${uvInfo.value}`;
+    const base = (uvInfo.display || `${uvInfo.value}`)
+      .replace(/\((Very High|High|Moderate|Low)\)/, (m, lvl) => `(${t(`ims.uvLevel.${lvl}`)})`);
     const current = getCurrentHourUvIndex(uvInfo);
     if (current === null || current === undefined) {
       return base;
@@ -96,7 +99,7 @@ const SeaForecastView = ({ apiBaseUrl }) => {
     return (
       <div className="text-center p-5">
         <Spinner animation="border" variant="primary" />
-        <p className="mt-2">Loading sea forecast...</p>
+        <p className="mt-2">{t('ims.loadingSea')}</p>
       </div>
     );
   }
@@ -104,7 +107,7 @@ const SeaForecastView = ({ apiBaseUrl }) => {
   if (error) {
     return (
       <div className="text-center p-5">
-        <p className="text-danger">Error: {error}</p>
+        <p className="text-danger">{t('ims.error', { msg: error })}</p>
       </div>
     );
   }
@@ -112,7 +115,7 @@ const SeaForecastView = ({ apiBaseUrl }) => {
   if (!forecastData || !forecastData.locations) {
     return (
       <div className="text-center p-5">
-        <p>No forecast data available</p>
+        <p>{t('ims.noData')}</p>
       </div>
     );
   }
@@ -124,16 +127,15 @@ const SeaForecastView = ({ apiBaseUrl }) => {
         <Card.Body>
           <Row>
             <Col>
-              <h5 className="mb-1">{forecastData.metadata?.title}</h5>
+              <h5 className="mb-1">{forecastTitle(forecastData.metadata?.title, lang)}</h5>
               <small style={{ color: '#FFFFFF' }}>
-                {forecastData.metadata?.organization} | 
-                Issued: {formatDateTime(forecastData.metadata?.issue_datetime)}
+                {lang === 'en' ? forecastData.metadata?.organization : t('ims.org')} | {t('ims.issued')}: {formatDateTime(forecastData.metadata?.issue_datetime)}
               </small>
               {forecastData.metadata?.stale && (
                 <div className="mt-1" style={{ color: '#ffc107', fontSize: '0.8rem' }}>
                   ⚠️ {forecastData.metadata?.source === 'cache'
-                    ? 'IMS is unreachable right now - showing the last forecast received'
-                    : 'IMS has not published a newer forecast yet'}
+                    ? t('ims.staleCache')
+                    : t('ims.staleOld')}
                 </div>
               )}
             </Col>
@@ -144,7 +146,7 @@ const SeaForecastView = ({ apiBaseUrl }) => {
                 onClick={fetchForecastData}
                 disabled={loading}
               >
-                {loading ? <Spinner size="sm" /> : '🔄'} Refresh
+                {loading ? <Spinner size="sm" /> : '🔄'} {t('ims.refresh')}
               </Button>
             </Col>
           </Row>
@@ -158,13 +160,13 @@ const SeaForecastView = ({ apiBaseUrl }) => {
             <Card className="h-100">
               <Card.Header>
                 <h6 className="mb-0">
-                  {location.name_eng}
+                  {locationName(location, lang)}
                   <small className="text-muted d-block">
-                    {location.name_heb}
-                    {location.name_eng === 'Northern Coast' && <span className="text-info"> • Acre, Haifa</span>}
-                    {location.name_eng === 'Central Coast' && <span className="text-info"> • Tel Aviv-Yafo</span>}
-                    {location.name_eng === 'Southern Coast' && <span className="text-info"> • Ashdod, Ashkelon</span>}
-                    {location.name_eng === 'Sea of Galilee' && <span className="text-info"> • Kineret, Tiberias</span>}
+                    {lang === 'he' ? location.name_eng : location.name_heb}
+                    {location.name_eng === 'Northern Coast' && <span className="text-info"> • {stationName('Acre')}, {stationName('Haifa')}</span>}
+                    {location.name_eng === 'Central Coast' && <span className="text-info"> • {stationName('Yafo')}</span>}
+                    {location.name_eng === 'Southern Coast' && <span className="text-info"> • {stationName('Ashdod')}, {stationName('Ashkelon')}</span>}
+                    {location.name_eng === 'Sea of Galilee' && <span className="text-info"> • {t('ims.warn.zones.kinneret')}</span>}
                   </small>
                 </h6>
               </Card.Header>
@@ -180,16 +182,16 @@ const SeaForecastView = ({ apiBaseUrl }) => {
                     <Row className="g-2">
                       <Col xs={12}>
                         <div className="d-flex justify-content-between align-items-center">
-                          <span className="small">Wave Height:</span>
+                          <span className="small">{t('ims.waveHeight')}:</span>
                           <Badge bg={getWaveRiskColor(forecast.elements.wave_height)}>
-                            {parseWaveHeight(forecast.elements.wave_height)}
+                            {parseWaveHeight(forecast.elements.wave_height, lang)}
                           </Badge>
                         </div>
                       </Col>
                       
                       <Col xs={12}>
                         <div className="d-flex justify-content-between align-items-center">
-                          <span className="small">Sea Temp:</span>
+                          <span className="small">{t('ims.seaTemp')}:</span>
                           <Badge bg="primary">
                             {forecast.elements.sea_temperature}°C
                           </Badge>
@@ -198,16 +200,16 @@ const SeaForecastView = ({ apiBaseUrl }) => {
                       
                       <Col xs={12}>
                         <div className="d-flex justify-content-between align-items-center">
-                          <span className="small">Wind:</span>
+                          <span className="small">{t('ims.wind')}:</span>
                           <Badge bg={getWindRiskColor(forecast.elements.wind)}>
-                            {parseWindInfo(forecast.elements.wind)}
+                            {parseWindInfo(forecast.elements.wind, lang)}
                           </Badge>
                         </div>
                       </Col>
 
                       <Col xs={12}>
                         <div className="d-flex justify-content-between align-items-center">
-                          <span className="small">UV Index:</span>
+                          <span className="small">{t('ims.uv')}:</span>
                           <Badge bg={getUvSeverityColor(forecast.elements.uv_index?.value)}>
                             {formatUvDisplay(forecast.elements.uv_index)}
                           </Badge>
@@ -224,17 +226,17 @@ const SeaForecastView = ({ apiBaseUrl }) => {
       
       {/* IMS Copyright */}
       <div className="text-center mt-3">
-        <small className="text-muted">IMS Forecast</small>
+        <small className="text-muted">{t('ims.imsForecast')}</small>
       </div>
       
       <div style={{ 
         position: 'absolute', 
         bottom: '10px', 
-        right: '10px', 
+        insetInlineEnd: '10px', 
         fontSize: '12px'
       }}>
         <a 
-          href="https://ims.gov.il/he/coasts" 
+          href={`https://ims.gov.il/${lang === 'he' ? 'he' : lang === 'ar' ? 'ar' : 'en'}/coasts`} 
           target="_blank" 
           rel="noopener noreferrer"
           style={{
@@ -244,7 +246,7 @@ const SeaForecastView = ({ apiBaseUrl }) => {
           onMouseEnter={(e) => e.target.style.textDecoration = 'underline'}
           onMouseLeave={(e) => e.target.style.textDecoration = 'none'}
         >
-          IMS Forecast ©
+          {t('ims.imsForecast')} ©
         </a>
       </div>
     </div>

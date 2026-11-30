@@ -17,6 +17,7 @@ import ru from './ru';
 import it from './it';
 import ar from './ar';
 import { enGB, he as heLocale, ru as ruLocale, it as itLocale, ar as arLocale } from 'date-fns/locale';
+import { IMS_DICTS } from './ims';
 
 const DATE_LOCALES = { en: enGB, he: heLocale, ru: ruLocale, it: itLocale, ar: arLocale };
 
@@ -27,7 +28,9 @@ export const LANGUAGES = [
   { code: 'ru', label: 'Русский', dir: 'ltr', locale: 'ru-RU' },
   { code: 'it', label: 'Italiano', dir: 'ltr', locale: 'it-IT' },
 ];
-const DICTS = { en, he, ru, it, ar };
+const DICTS = Object.fromEntries(
+  Object.entries({ en, he, ru, it, ar }).map(([l, d]) => [l, { ...d, ims: IMS_DICTS[l] }])
+);
 const STORAGE_KEY = 'sl.lang';
 
 const lookup = (dict, key) => key.split('.').reduce((o, k) => (o && o[k] !== undefined ? o[k] : undefined), dict);
