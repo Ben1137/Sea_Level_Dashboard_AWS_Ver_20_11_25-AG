@@ -1,142 +1,205 @@
 # Snapshot Import — initial history load
 
 Use this when you want to seed Aurora with years of on-prem history faster than the
-1-minute sync can backfill it (7 days per run = ~weeks to reach 2020-01-01).
+1-minute sync can backfill it (7 days per run = weeks to reach 2020-01-01).
 
 The `ImportSnapshotFunction` Lambda reads one gzipped CSV from
 `s3://sealevel-snapshot-<env>-<account>/snapshot/` and COPYs it into Aurora.
 It is **not scheduled** — invoke it manually, one file per call.
-Rows that already exist (conflict on the unique index) are silently skipped, so
-re-running the same file is safe.
+Rows that already exist (conflict on the unique index) are silently skipped;
+NaN/Infinity rows that would violate the CHECK constraint are reported as
+`rejected_nan`. Re-running the same file is safe.
 
 ---
 
-## Step 1 — Export from on-prem (run on the on-prem PostgreSQL server)
+## Prerequisites
 
-Open a PowerShell prompt on the on-prem server (or any machine with `psql` that can
-reach it) and set your connection details:
+- **FUJITSU on-prem server:** no AWS CLI by default.  
+  Option A: install AWS CLI v2, run `aws sso login --profile miflas-dev`, then
+  follow Steps 2–3 on the server.  
+  Option B (simpler): copy the `.csv.gz` files to your laptop with SCP/USB and
+  run Steps 2–3 from there.
+
+- **On your laptop (or server if AWS CLI is installed):** AWS CLI v2,
+  `aws sso login --profile miflas-dev` before the first upload.
+
+---
+
+## Step 1 — Export from on-prem
+
+Open a PowerShell prompt **on the on-prem server** (or via Remote Desktop).
 
 ```powershell
-$env:PGPASSWORD = "<password>"
-$PSQL = "psql -h <host> -p 30888 -U <user> -d <dbname>"
+# Fix the code page so psql outputs UTF-8 correctly
+chcp 1255
+
+# Connection settings — sl_aws_sync connects locally (no host flag needed)
+$PGPASSWORD = "<password>"
+$env:PGPASSWORD = $PGPASSWORD
+$DB = "<dbname>"
+$PSQL = "psql.exe"   # must be on PATH; adjust if needed: "C:\Program Files\PostgreSQL\16\bin\psql.exe"
 ```
 
-### 1a. Export Locations (small — one file is enough)
+### 1a. Export Locations (small — one file)
 
 ```powershell
-& $PSQL -c "\copy ""Locations"" TO 'C:\export\Locations.csv' WITH (FORMAT csv, HEADER)"
-gzip "C:\export\Locations.csv"
+& $PSQL -U sl_aws_sync -d $DB -p 5432 `
+  -c "\copy ""Locations"" TO 'C:\export\Locations.csv' WITH (FORMAT csv, HEADER)"
 ```
 
-### 1b. Export Monitors_info2 — split into ~1 M-row chunks
+### 1b. Export Monitors_info2 — split by month
 
-The table can be very large. Export in year-sized batches to stay within Lambda's
-15-minute processing window (~1 M rows per file is safe):
+One year is roughly 3 M rows; split by month to stay within the Lambda's 15-minute
+processing window.
 
 ```powershell
-# Adjust the year range to match your data
-$years = 2020..2026
+New-Item -ItemType Directory -Force "C:\export\Monitors_info2" | Out-Null
+
+$years  = 2020..2026
+$months = 1..12
+
 foreach ($y in $years) {
-    $file = "C:\export\Monitors_info2_$y.csv"
-    $start = "$y-01-01"
-    $end   = "$($y+1)-01-01"
-    & $PSQL -c "\copy (SELECT * FROM ""Monitors_info2"" WHERE ""Tab_DateTime"" >= '$start' AND ""Tab_DateTime"" < '$end') TO '$file' WITH (FORMAT csv, HEADER)"
-    gzip $file
-    Write-Host "exported $file.gz"
+    foreach ($m in $months) {
+        $start = "{0}-{1:D2}-01" -f $y, $m
+        # First day of next month
+        $next  = (Get-Date -Year $y -Month $m -Day 1).AddMonths(1)
+        $end   = "{0}-{1:D2}-{2:D2}" -f $next.Year, $next.Month, $next.Day
+
+        $file = "C:\export\Monitors_info2\{0}_{1:D2}.csv" -f $y, $m
+        Write-Host "Exporting $file ..."
+
+        & $PSQL -U sl_aws_sync -d $DB -p 5432 -c `
+          "\copy (SELECT * FROM ""Monitors_info2"" WHERE ""Tab_DateTime"" >= '$start' AND ""Tab_DateTime"" < '$end') TO '$file' WITH (FORMAT csv, HEADER)"
+    }
 }
 ```
 
-> **Tip:** if a single year still exceeds ~1 M rows, split by half-year:
-> `WHERE "Tab_DateTime" >= '2020-01-01' AND "Tab_DateTime" < '2020-07-01'`
+### 1c. Compress with PowerShell GZipStream (no gzip.exe needed)
+
+```powershell
+function Compress-GzipFile {
+    param([string]$Source, [string]$Destination)
+    $src = [System.IO.File]::OpenRead($Source)
+    $dst = [System.IO.File]::Create($Destination)
+    $gz  = New-Object System.IO.Compression.GZipStream($dst,
+               [System.IO.Compression.CompressionMode]::Compress)
+    $src.CopyTo($gz)
+    $gz.Close(); $dst.Close(); $src.Close()
+}
+
+# Locations
+Compress-GzipFile "C:\export\Locations.csv" "C:\export\Locations.csv.gz"
+Remove-Item "C:\export\Locations.csv"
+
+# Monitors_info2 chunks
+Get-ChildItem "C:\export\Monitors_info2\*.csv" | ForEach-Object {
+    $gz = $_.FullName + ".gz"
+    Compress-GzipFile $_.FullName $gz
+    Remove-Item $_.FullName
+    Write-Host "compressed $gz"
+}
+```
 
 ---
 
 ## Step 2 — Upload to S3
 
+Run from your laptop (or the server if AWS CLI v2 is installed).
+
 ```powershell
-$BUCKET = "sealevel-snapshot-dev-<account-id>"   # get from CloudFormation output SnapshotBucketName
-$PROFILE = "miflas-dev"
-$REGION  = "il-central-1"
+$AWSP   = "miflas-dev"      # $PROFILE is a PowerShell built-in — use $AWSP
+$REGION = "il-central-1"
+
+# Get the bucket name from the CloudFormation stack outputs
+$STACK  = "sealevel-dev"    # stack name as written in deploy.yml (inputs.env = dev → "sealevel-dev")
+$BUCKET = aws cloudformation describe-stacks `
+              --stack-name $STACK --region $REGION --profile $AWSP `
+              --query "Stacks[0].Outputs[?OutputKey=='SnapshotBucketName'].OutputValue" `
+              --output text
+
+Write-Host "Bucket: $BUCKET"
 
 # Locations
 aws s3 cp "C:\export\Locations.csv.gz" `
     "s3://$BUCKET/snapshot/Locations/Locations.csv.gz" `
-    --profile $PROFILE --region $REGION
+    --profile $AWSP --region $REGION
 
 # Monitors_info2 chunks
-Get-ChildItem "C:\export\Monitors_info2_*.csv.gz" | ForEach-Object {
+Get-ChildItem "C:\export\Monitors_info2\*.csv.gz" | ForEach-Object {
     aws s3 cp $_.FullName `
         "s3://$BUCKET/snapshot/Monitors_info2/$($_.Name)" `
-        --profile $PROFILE --region $REGION
+        --profile $AWSP --region $REGION
 }
 ```
 
-Verify the uploads:
+Verify:
 ```powershell
-aws s3 ls "s3://$BUCKET/snapshot/" --recursive --profile $PROFILE --region $REGION
+aws s3 ls "s3://$BUCKET/snapshot/" --recursive --profile $AWSP --region $REGION
 ```
 
 ---
 
 ## Step 3 — Invoke the import Lambda
 
-Get the function name from CloudFormation (or the stack outputs in the console):
-
 ```powershell
+# Function name from stack outputs
 $FUNC = aws cloudformation describe-stacks `
-    --stack-name sealevel-dev --region $REGION --profile $PROFILE `
-    --query "Stacks[0].Outputs[?OutputKey=='ImportSnapshotFunctionName'].OutputValue" `
-    --output text
+            --stack-name $STACK --region $REGION --profile $AWSP `
+            --query "Stacks[0].Outputs[?OutputKey=='ImportSnapshotFunctionName'].OutputValue" `
+            --output text
+
+Write-Host "Function: $FUNC"
 ```
 
-**Import Locations first** (Monitors_info2 has no FK in Aurora, but it's cleaner):
+**Import Locations first:**
 
 ```powershell
 aws lambda invoke `
     --function-name $FUNC `
-    --region $REGION --profile $PROFILE `
+    --region $REGION --profile $AWSP `
+    --cli-binary-format raw-in-base64-out `
     --cli-read-timeout 920 `
     --payload '{"key": "snapshot/Locations/Locations.csv.gz"}' `
     out.json
 Get-Content out.json
 ```
 
-**Then import each Monitors_info2 chunk** (run sequentially — `ReservedConcurrentExecutions: 1`):
+**Then import Monitors_info2 chunks** (run sequentially — `ReservedConcurrentExecutions: 1`):
 
 ```powershell
 $keys = aws s3 ls "s3://$BUCKET/snapshot/Monitors_info2/" `
-    --profile $PROFILE --region $REGION `
-    | Select-String -Pattern "\S+\.csv\.gz$" `
-    | ForEach-Object { "snapshot/Monitors_info2/" + ($_ -split "\s+")[-1] }
+            --profile $AWSP --region $REGION `
+        | Select-String "\.csv\.gz$" `
+        | ForEach-Object { "snapshot/Monitors_info2/" + ($_ -split "\s+")[-1] }
 
-foreach ($key in $keys) {
-    Write-Host "importing $key ..."
-    $payload = "{""key"": ""$key""}" | ConvertTo-Json -Compress
-    # payload is already a JSON string; pass it directly
+foreach ($key in ($keys | Sort-Object)) {
+    Write-Host "Importing $key ..."
+    $pl = '{"key": "' + $key + '"}'
     aws lambda invoke `
         --function-name $FUNC `
-        --region $REGION --profile $PROFILE `
+        --region $REGION --profile $AWSP `
+        --cli-binary-format raw-in-base64-out `
         --cli-read-timeout 920 `
-        --payload "{`"key`": `"$key`"}" `
+        --payload $pl `
         out.json
     Get-Content out.json
     Write-Host ""
 }
 ```
 
-Each response looks like:
+Each successful response:
 ```json
-{"key": "snapshot/Monitors_info2/Monitors_info2_2020.csv.gz", "table": "Monitors_info2",
- "inserted": 987432, "skipped": 0, "staged": 987432}
+{"key": "snapshot/Monitors_info2/2020_01.csv.gz", "table": "Monitors_info2",
+ "staged": 876543, "inserted": 876543, "skipped": 0, "rejected_nan": 0}
 ```
 
-Re-running a file is safe: `skipped` will equal `staged` and `inserted` will be 0.
+Re-running the same file: `skipped` will equal `staged - rejected_nan`, `inserted` will be 0.
 
 ---
 
 ## Step 4 — Verify
 
-Connect via the Aurora Query Editor (or a bastion) and check row counts:
+Connect via the Aurora Query Editor (AWS console → RDS → Query Editor) or a bastion:
 
 ```sql
 SELECT COUNT(*) FROM "Locations";
@@ -152,8 +215,7 @@ from `SYNC_START_DATE` onward.
 
 - The `SnapshotBucket` has a 30-day lifecycle rule on `snapshot/` — files are
   deleted automatically after a month.
-- The Lambda uses the `SyncSecret` (INSERT/DELETE on replica tables) — the same
-  credential as the sync Lambda.
+- The Lambda uses `SyncSecret` (INSERT/DELETE on replica tables).
 - The S3 Gateway Endpoint (`S3GatewayEndpoint`, created when `CreateVpcEndpoints=true`)
   means the Lambda reads from S3 without leaving the VPC.
 - If you used AWS DMS for the initial load instead, you do not need this process.
