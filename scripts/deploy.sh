@@ -100,6 +100,7 @@ _param SyncEnabled        "${SYNC_ENABLED:-true}"
 
 sam deploy --template-file "$ROOT/infra/template.yaml" --stack-name "$STACK" --region "$REGION" \
   --capabilities CAPABILITY_IAM CAPABILITY_AUTO_EXPAND --no-fail-on-empty-changeset --resolve-s3 \
+  --image-repository "${IMAGE%:*}" \
   --parameter-overrides "${SAM_OVERRIDES[@]}"
 
 out() { aws cloudformation describe-stacks --stack-name "$STACK" --region "$REGION" \
