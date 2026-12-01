@@ -16,13 +16,13 @@ Parameters:
   VpcCidr:
     Type: String
     Default: ''
-    Description: Leave empty for the allocated range (dev 10.26.24.0/24, stg 10.26.25.0/24, prod 10.26.23.0/24)
+    Description: Leave empty for the allocated range (dev 10.26.24.0/24, stg 10.26.25.0/24, prod 10.26.26.0/24)
 
 Mappings:
   Allocation:
     dev:  { Cidr: 10.26.24.0/24, Name: M-Mapi-Miflas-dev }
     stg:  { Cidr: 10.26.25.0/24, Name: M-Mapi-Miflas-stage }
-    prod: { Cidr: 10.26.23.0/24, Name: M-Mapi-Miflas-Prod }
+    prod: { Cidr: 10.26.26.0/24, Name: M-Mapi-Miflas-Prod }
 
 Conditions:
   DefaultCidr: !Equals [!Ref VpcCidr, '']
