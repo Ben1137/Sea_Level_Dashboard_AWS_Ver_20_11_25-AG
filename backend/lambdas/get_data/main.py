@@ -80,6 +80,43 @@ def _check_calibration_column_exists():
         _CALIBRATION_OFFSET_EXISTS = False
         return False
 
+# Lazy-initialized cache for SeaTides table detection
+_SEATIDES_CHECKED = False
+_SEATIDES_EXISTS = False
+
+def _check_seatides_exists():
+    """
+    Lazily check whether the SeaTides table/view exists.
+    On Aurora it doesn't (it's a materialized view on-prem; tides are computed
+    from Monitors_info2 by shared/tides.py). Returns False gracefully.
+    Caches result to avoid repeated queries.
+    """
+    global _SEATIDES_CHECKED, _SEATIDES_EXISTS
+
+    if _SEATIDES_CHECKED:
+        return _SEATIDES_EXISTS
+
+    if not DATABASE_AVAILABLE or not engine:
+        _SEATIDES_CHECKED = True
+        _SEATIDES_EXISTS = False
+        return False
+
+    try:
+        with engine.connect() as conn:
+            r = conn.execute(text(
+                "SELECT to_regclass('\"SeaTides\"')"
+            ))
+            result = r.fetchone()[0] is not None
+            _SEATIDES_EXISTS = result
+            _SEATIDES_CHECKED = True
+            logger.info(f"SeaTides table exists: {result}")
+            return result
+    except Exception as e:
+        logger.warning(f"Could not check for SeaTides: {type(e).__name__}")
+        _SEATIDES_EXISTS = False
+        return False
+
+
 def clean_numeric_data(df):
     """Clean numeric data by replacing inf/nan values"""
     numeric_columns = df.select_dtypes(include=[np.number]).columns
@@ -252,9 +289,12 @@ def load_data_from_db_optimized(start_date=None, end_date=None, station=None,
     # TIDES DATA QUERY (FIXED)
     # ============================================
     if data_source == 'tides':
+        if not _check_seatides_exists():
+            logger.info("SeaTides not present on this Aurora instance — tides are served by shared/tides.py")
+            return pd.DataFrame()
         if agg_level == 'raw':
             sql_query = '''
-                SELECT "Date", "Station", "HighTide", "HighTideTime", "HighTideTemp", 
+                SELECT "Date", "Station", "HighTide", "HighTideTime", "HighTideTemp",
                        "LowTide", "LowTideTime", "LowTideTemp", "MeasurementCount"
                 FROM "SeaTides"
                 WHERE 1=1
@@ -497,6 +537,9 @@ def load_data_batch_optimized(stations_list, start_date=None, end_date=None,
 
     if data_source == 'tides':
         # Tides batch query
+        if not _check_seatides_exists():
+            logger.info("SeaTides not present on this Aurora instance — tides are served by shared/tides.py")
+            return pd.DataFrame()
         if agg_level == 'raw':
             sql_query = '''
                 SELECT "Date", "Station", "HighTide", "HighTideTime", "HighTideTemp",

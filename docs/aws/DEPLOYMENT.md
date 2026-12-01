@@ -44,17 +44,19 @@ and put the ARN in `ONPREM_SECRET_ARN`. Allow the Lambda subnets' CIDR in the on
 
 ## 2. First deploy
 
-1. `scripts/deploy.sh dev infra/params.dev.env` — the first run stops at **migrations** with
-   *"Monitors_info2 not found"*. That's expected: Aurora is empty.
-2. **Initial load** of the replica schema and history (choose one):
-   - **Small history / simplest:** let the sync fill it. Create the empty tables with the on-prem schema
-     (`pg_dump --schema-only -t '"Monitors_info2"' -t '"Locations"' -t '"SeaTides"'`, restored through
-     a temporary bastion or Query Editor). The sync copies 7 days of history per minute from `SYNC_START_DATE`.
-   - **Large history:** AWS DMS full load (on-prem → Aurora), **target table preparation mode: "Do nothing"**
-     (DMS must not drop tables — the `Monitors_effective` view depends on them). Keep DMS CDC instead of
-     the sync Lambda only if the network team prefers DMS; disable the `EveryMinute` schedule in that case.
-3. Re-run `scripts/deploy.sh` — migrations apply, and the legacy on-prem `Calibration_Offset` values are
-   imported into the audited calibration layer once.
+1. `scripts/deploy.sh dev infra/params.dev.env` — on a fresh Aurora cluster the migrate Lambda
+   creates the base schema automatically (`000_base_schema.sql`), then applies all subsequent
+   migrations. No manual schema step is needed.
+2. **History back-fill:** the sync Lambda starts copying from `SYNC_START_DATE` (default
+   `2020-01-01`) at up to 7 days per run. At one run per minute, the full history fills in
+   automatically in the background. For a faster initial load with years of history, use an
+   AWS DMS full load (on-prem → Aurora, **target table preparation mode: "Do nothing"** — DMS
+   must not drop tables that the `Monitors_effective` view depends on). Keep DMS CDC instead
+   of the sync Lambda only if the network team prefers it; disable the `EveryMinute` schedule
+   in that case.
+3. Re-run `scripts/deploy.sh` after a DMS full load — migrations re-apply idempotently and
+   the legacy on-prem `Calibration_Offset` values are imported into the audited calibration
+   layer once.
 4. Confirm the SNS e-mail subscription for alarms.
 
 ## 3. Access management

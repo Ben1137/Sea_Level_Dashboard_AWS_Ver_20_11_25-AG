@@ -20,7 +20,7 @@ logger = logging.getLogger()
 logger.setLevel(logging.INFO)
 
 MIGRATIONS = Path(__file__).resolve().parents[2] / "migrations"
-ORDER = ["add_performance_indexes.sql", "003_calibration_layer.sql", "004_app_roles.sql"]
+ORDER = ["000_base_schema.sql", "add_performance_indexes.sql", "003_calibration_layer.sql", "004_app_roles.sql"]
 USERS = {"READER_SECRET_ARN": "sealevel_reader", "CALIBRATOR_SECRET_ARN": "sealevel_calibrator",
          "SYNC_SECRET_ARN": "sealevel_sync"}
 
@@ -37,9 +37,6 @@ def handler(event, context):
     conn.autocommit = True
     applied = []
     with conn.cursor() as cur:
-        cur.execute("SELECT to_regclass('\"Monitors_info2\"')")
-        if cur.fetchone()[0] is None:
-            raise RuntimeError("Monitors_info2 not found — run the initial on-prem load first (see docs/aws/DEPLOYMENT.md)")
         for name in ORDER:
             cur.execute((MIGRATIONS / name).read_text())
             applied.append(name)
