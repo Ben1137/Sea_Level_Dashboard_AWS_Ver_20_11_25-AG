@@ -801,7 +801,7 @@ Resources:
   # ---------------------------------------------------------------------------
   FrontendBucket:
     Type: AWS::S3::Bucket
-    DeletionPolicy: Retain
+    DeletionPolicy: RetainExceptOnCreate
     UpdateReplacePolicy: Retain
     Properties:
       BucketName: !Sub sealevel-frontend-${Env}-${AWS::AccountId}
@@ -824,7 +824,7 @@ Resources:
 
   ReportsBucket:
     Type: AWS::S3::Bucket
-    DeletionPolicy: Retain
+    DeletionPolicy: RetainExceptOnCreate
     UpdateReplacePolicy: Retain
     Properties:
       BucketName: !Sub sealevel-reports-${Env}-${AWS::AccountId}

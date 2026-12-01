@@ -54,22 +54,23 @@ aws cloudformation deploy --template-file "$ROOT/infra/cloudfront-waf.yaml" --st
 CF_WAF_ARN="$(aws cloudformation describe-stacks --stack-name "${STACK}-cloudfront-waf" --region us-east-1 \
   --query "Stacks[0].Outputs[?OutputKey=='WebAclArn'].OutputValue" --output text)"
 
-# Build --parameter-overrides as a bash array so values with spaces (e.g.
-# "rate(5 minutes)") are passed as single tokens and word-splitting can't break them.
-# Any key whose value is empty is omitted — SAM rejects "Key=" as malformed and the
-# template default then applies. A message is printed for each omitted key.
+# Build --parameter-overrides as a bash array.
+# Each element is Key="value" — SAM CLI's parser splits on spaces within each
+# argument, so quoting the value side prevents "rate(5 minutes)" from becoming
+# two tokens. Empty values are omitted so the template default applies instead
+# of SAM receiving "Key=" which it rejects as malformed.
 SAM_OVERRIDES=()
 _param() {
   local key="$1" val="$2"
   if [ -z "$val" ]; then
     echo "  (using template default for ${key})" >&2
   else
-    SAM_OVERRIDES+=("${key}=${val}")
+    SAM_OVERRIDES+=("${key}=\"${val}\"")
   fi
 }
 
-SAM_OVERRIDES+=("Env=${ENV}")
-SAM_OVERRIDES+=("ImageUri=${IMAGE}")
+SAM_OVERRIDES+=("Env=\"${ENV}\"")
+SAM_OVERRIDES+=("ImageUri=\"${IMAGE}\"")
 _param VpcId              "${VPC_ID}"
 _param PrivateSubnetIds   "${PRIVATE_SUBNET_IDS}"
 _param OnPremCidr         "${ONPREM_CIDR}"
@@ -84,8 +85,8 @@ _param SignUpMode         "${SIGNUP_MODE:-open}"
 _param ForecastMaxHours   "${FORECAST_MAX_HOURS:-72}"
 _param BillingSecretArn   "${BILLING_SECRET_ARN:-}"
 _param AlarmEmail         "${ALARM_EMAIL}"
-SAM_OVERRIDES+=("OriginVerifyToken=${ORIGIN_TOKEN}")
-SAM_OVERRIDES+=("CloudFrontWebAclArn=${CF_WAF_ARN}")
+SAM_OVERRIDES+=("OriginVerifyToken=\"${ORIGIN_TOKEN}\"")
+SAM_OVERRIDES+=("CloudFrontWebAclArn=\"${CF_WAF_ARN}\"")
 _param SyncSchedule       "${SYNC_SCHEDULE:-rate(1 minute)}"
 _param SyncStartDate      "${SYNC_START_DATE:-2020-01-01}"
 _param AuroraMinACU       "${AURORA_MIN_ACU:-}"
