@@ -69,7 +69,8 @@ sam deploy --template-file "$ROOT/infra/template.yaml" --stack-name "$STACK" --r
     ExtraCallbackUrls="${EXTRA_CALLBACK_URLS:-http://localhost:30887/auth/callback}" \
     ExtraLogoutUrls="${EXTRA_LOGOUT_URLS:-http://localhost:30887/}" \
     CustomDomain="${CUSTOM_DOMAIN:-}" AcmCertificateArn="${ACM_CERTIFICATE_ARN:-}" \
-    CreateVpcEndpoints="${CREATE_VPC_ENDPOINTS:-false}" PrivateRouteTableIds="${PRIVATE_ROUTE_TABLE_IDS:-}"
+    CreateVpcEndpoints="${CREATE_VPC_ENDPOINTS:-false}" PrivateRouteTableIds="${PRIVATE_ROUTE_TABLE_IDS:-}" \
+    SyncEnabled="${SYNC_ENABLED:-true}"
 
 out() { aws cloudformation describe-stacks --stack-name "$STACK" --region "$REGION" \
           --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text; }

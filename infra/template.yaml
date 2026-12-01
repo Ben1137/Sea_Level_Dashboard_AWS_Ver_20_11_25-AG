@@ -115,6 +115,11 @@ Parameters:
     Type: String
     Default: '2020-01-01'
     Description: First date copied on the initial catch-up (dev/stg can start later, e.g. 2025-01-01)
+  SyncEnabled:
+    Type: String
+    AllowedValues: ['true', 'false']
+    Default: 'true'
+    Description: "'false' disables the EventBridge schedule and the SyncErrorsAlarm (use in stg when the VPN is not yet available)"
 
 Conditions:
   IsProd: !Equals [!Ref Env, prod]
@@ -122,6 +127,7 @@ Conditions:
   WantVpcEndpoints: !Equals [!Ref CreateVpcEndpoints, 'true']
   HasBillingSecret: !Not [!Equals [!Ref BillingSecretArn, '']]
   HasCustomDomain: !And [!Not [!Equals [!Ref CustomDomain, '']], !Not [!Equals [!Ref AcmCertificateArn, '']]]
+  SyncIsEnabled: !Equals [!Ref SyncEnabled, 'true']
 
 Globals:
   Function:
@@ -726,7 +732,9 @@ Resources:
       Events:
         EveryMinute:
           Type: Schedule
-          Properties: { Schedule: !Ref SyncSchedule, Enabled: true }
+          Properties:
+            Schedule: !Ref SyncSchedule
+            Enabled: !If [SyncIsEnabled, true, false]
 
   MigrateFunction:
     Type: AWS::Serverless::Function
@@ -749,6 +757,44 @@ Resources:
         - AWSSecretsManagerGetSecretValuePolicy: { SecretArn: !Ref ReaderSecret }
         - AWSSecretsManagerGetSecretValuePolicy: { SecretArn: !Ref CalibratorSecret }
         - AWSSecretsManagerGetSecretValuePolicy: { SecretArn: !Ref SyncSecret }
+
+  # ---------------------------------------------------------------------------
+  # Snapshot import — one-off Lambda (not scheduled; invoke manually)
+  # ---------------------------------------------------------------------------
+  SnapshotBucket:
+    Type: AWS::S3::Bucket
+    # DeletionPolicy default (Delete) is intentional: snapshot files are transient.
+    Properties:
+      BucketName: !Sub sealevel-snapshot-${Env}-${AWS::AccountId}
+      PublicAccessBlockConfiguration: { BlockPublicAcls: true, BlockPublicPolicy: true, IgnorePublicAcls: true, RestrictPublicBuckets: true }
+      BucketEncryption: { ServerSideEncryptionConfiguration: [{ ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 } }] }
+      OwnershipControls: { Rules: [{ ObjectOwnership: BucketOwnerEnforced }] }
+      LifecycleConfiguration:
+        Rules: [{ Id: expire-snapshots, Status: Enabled, Prefix: snapshot/, ExpirationInDays: 30 }]
+
+  ImportSnapshotFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Description: One-off snapshot importer — reads gzipped CSVs from SnapshotBucket and COPYs into Aurora (invoke manually, not scheduled)
+      PackageType: Image
+      ImageUri: !Ref ImageUri
+      ImageConfig: { Command: [lambdas.import_snapshot.main.handler] }
+      MemorySize: 1024
+      Timeout: 900           # 15 minutes; one file per invocation
+      ReservedConcurrentExecutions: 1   # never two imports at once
+      VpcConfig: { SecurityGroupIds: [!Ref LambdaSecurityGroup], SubnetIds: !Ref PrivateSubnetIds }
+      Environment:
+        Variables:
+          DB_SECRET_ARN: !Ref SyncSecret
+          SNAPSHOT_BUCKET: !Ref SnapshotBucket
+      Policies:
+        - AWSSecretsManagerGetSecretValuePolicy: { SecretArn: !Ref SyncSecret }
+        - Statement:
+            - Effect: Allow
+              Action: [s3:GetObject, s3:ListBucket]
+              Resource:
+                - !GetAtt SnapshotBucket.Arn
+                - !Sub ${SnapshotBucket.Arn}/snapshot/*
 
   # ---------------------------------------------------------------------------
   # Frontend: S3 + CloudFront
@@ -906,6 +952,7 @@ Resources:
 
   SyncErrorsAlarm:
     Type: AWS::CloudWatch::Alarm
+    Condition: SyncIsEnabled
     Properties:
       AlarmDescription: On-prem → Aurora sync failing (data is going stale)
       Namespace: AWS/Lambda
@@ -982,3 +1029,9 @@ Outputs:
     Value: !Ref ReportsBucket
   AllowlistParameterName:
     Value: !Ref AllowlistParameter
+  SnapshotBucketName:
+    Description: Upload gzipped CSVs here before invoking ImportSnapshotFunction
+    Value: !Ref SnapshotBucket
+  ImportSnapshotFunctionName:
+    Description: Invoke manually (one file per call) — see docs/aws/SNAPSHOT_IMPORT.md
+    Value: !Ref ImportSnapshotFunction

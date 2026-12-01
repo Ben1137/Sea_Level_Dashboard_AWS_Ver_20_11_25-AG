@@ -64,5 +64,6 @@ jobs:
           CREATE_VPC_ENDPOINTS=${{ vars.CREATE_VPC_ENDPOINTS || 'false' }}
           PRIVATE_ROUTE_TABLE_IDS=${{ vars.PRIVATE_ROUTE_TABLE_IDS }}
           ACM_CERTIFICATE_ARN=${{ vars.ACM_CERTIFICATE_ARN }}
+          SYNC_ENABLED=${{ vars.SYNC_ENABLED || 'true' }}
           PARAMS
       - run: scripts/deploy.sh ${{ inputs.env }} /tmp/params.env
