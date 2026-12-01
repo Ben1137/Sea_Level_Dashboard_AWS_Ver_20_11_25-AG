@@ -8,9 +8,23 @@ Parameters:
   GitHubOrg:
     Type: String
     Default: Ben1137
+  GitHubOwnerId:
+    Type: String
+    Default: '141497056'
+    Description: >
+      Numeric GitHub user/org ID for GitHubOrg (gh api users/<org> --jq .id).
+      GitHub now embeds the owner ID and repo ID in the OIDC sub claim
+      (repo:<org>@<ownerId>/<repo>@<repoId>:environment:<env>).
+      Both the legacy sub format and the new ID-based format are accepted.
   GitHubRepo:
     Type: String
     Default: Sea_Level_Dashboard_AWS_Ver_20_11_25-AG
+  GitHubRepoId:
+    Type: String
+    Default: '1100541676'
+    Description: >
+      Numeric GitHub repository ID for GitHubRepo (gh api repos/<org>/<repo> --jq .id).
+      Used in the ID-based OIDC sub claim alongside GitHubOwnerId.
   EnvironmentPattern:
     Type: String
     Default: '*'
@@ -48,8 +62,14 @@ Resources:
               StringEquals:
                 token.actions.githubusercontent.com:aud: sts.amazonaws.com
               StringLike:
-                # Only workflow jobs bound to one of the GitHub environments (dev/stg/prod) of this repository
-                token.actions.githubusercontent.com:sub: !Sub 'repo:${GitHubOrg}/${GitHubRepo}:environment:${EnvironmentPattern}'
+                # Accept both the legacy sub format and the ID-based format GitHub now sends.
+                # Legacy: repo:<org>/<repo>:environment:<env>
+                # ID-based: repo:<org>@<ownerId>/<repo>@<repoId>:environment:<env>
+                # StringLike is kept so EnvironmentPattern may contain a wildcard (*).
+                # The owner and repo parts are exact — no wildcards there.
+                token.actions.githubusercontent.com:sub:
+                  - !Sub 'repo:${GitHubOrg}/${GitHubRepo}:environment:${EnvironmentPattern}'
+                  - !Sub 'repo:${GitHubOrg}@${GitHubOwnerId}/${GitHubRepo}@${GitHubRepoId}:environment:${EnvironmentPattern}'
       ManagedPolicyArns:
         # Services the stack creates (Lambda, API Gateway, Cognito, RDS, CloudFront, WAF, S3, ECR, SSM, …).
         # PowerUserAccess excludes IAM; the inline policy below allows IAM only for this project's roles.

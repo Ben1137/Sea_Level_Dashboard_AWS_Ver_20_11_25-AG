@@ -48,7 +48,7 @@ those CIDRs. Only TCP is needed. Add the three CIDRs to `pg_hba.conf` for the `s
 
 | # | Item | For |
 |---|---|---|
-| A1 | AWS account(s) in il-central-1 + deploy `infra/github-deploy-role.yaml` → role ARN | GitHub Actions deploys without stored keys |
+| A1 | AWS account(s) in il-central-1 + deploy `infra/github-deploy-role.yaml` → role ARN (trust accepts both legacy and ID-based OIDC sub claims) | GitHub Actions deploys without stored keys |
 | A2 | VPC per environment as in §1b (two private /25 subnets); route table IDs for the S3 endpoint | Lambdas reach Secrets Manager, S3, SNS via endpoints |
 | A3 | **Route from those subnets to the on-prem PostgreSQL** (Site-to-Site VPN / Direct Connect), firewall: TCP to the DB port (30888 or 5432) from 10.26.24.0/24, 10.26.25.0/24, 10.26.26.0/24 | Sync |
 | A4 | Lambda concurrency quota ≥ 100 per account — one account per environment, quota is 1000 in each (checked 01.12.2026) | Reserved concurrency |
