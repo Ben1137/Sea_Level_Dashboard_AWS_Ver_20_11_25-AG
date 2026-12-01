@@ -415,8 +415,36 @@ Resources:
   # ---------------------------------------------------------------------------
   # API Gateway (REST) + WAF
   # ---------------------------------------------------------------------------
+
+  # API Gateway requires a CloudWatch Logs role to be set at the account level
+  # before any stage with logging enabled can be created.
+  ApiGatewayCloudWatchRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: apigateway.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/service-role/AmazonAPIGatewayPushToCloudWatchLogs
+
+  ApiGatewayAccount:
+    Type: AWS::ApiGateway::Account
+    Properties:
+      CloudWatchRoleArn: !GetAtt ApiGatewayCloudWatchRole.Arn
+
   ApiAccessLogs:
     Type: AWS::Logs::LogGroup
+    # DependsOn ApiGatewayAccount ensures the CloudWatch role is registered at the
+    # account level before API Gateway tries to configure logging on the stage.
+    # SAM does not propagate DependsOn from AWS::Serverless::Api to its generated
+    # Stage, but it does propagate the implicit dependency chain through Ref/GetAtt:
+    #   ApiGatewayAccount → (DependsOn) ApiAccessLogs → (GetAtt) Api RestApi
+    #   → Deployment → Stage
+    # so putting DependsOn here achieves the required ordering.
+    DependsOn: ApiGatewayAccount
     Properties:
       LogGroupName: !Sub /sealevel/${Env}/api-access
       RetentionInDays: 90
