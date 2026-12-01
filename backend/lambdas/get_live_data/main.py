@@ -24,7 +24,11 @@ def lambda_handler(event, context):
     """Lambda handler for get_live_data"""
     try:
         path_params = event.get('pathParameters') or {}
-        station = path_params.get('station')
+        query = event.get('queryStringParameters') or {}
+        station = path_params.get('station') or query.get('station')
+        # Free plan (set by app.py, never by the browser): only values before this time (today 00:00)
+        until = query.get('until')
+        until_sql = ' AND m."Tab_DateTime" < :until' if until else ''
 
         if not DATABASE_AVAILABLE:
             # Demo response
@@ -47,9 +51,9 @@ def lambda_handler(event, context):
                 # Get latest data for specific station
                 sql_query = '''
                     SELECT l."Station", m."Tab_Value_mDepthC1", m."Tab_DateTime"
-                    FROM "Monitors_info2" m
+                    FROM "Monitors_effective" m
                     JOIN "Locations" l ON m."Tab_TabularTag" = l."Tab_TabularTag"
-                    WHERE l."Station" = :station
+                    WHERE l."Station" = :station''' + until_sql + '''
                     ORDER BY m."Tab_DateTime" DESC
                     LIMIT 1
                 '''
@@ -59,13 +63,16 @@ def lambda_handler(event, context):
                 sql_query = '''
                     SELECT DISTINCT ON (l."Station") 
                            l."Station", m."Tab_Value_mDepthC1", m."Tab_DateTime"
-                    FROM "Monitors_info2" m
+                    FROM "Monitors_effective" m
                     JOIN "Locations" l ON m."Tab_TabularTag" = l."Tab_TabularTag"
+                    WHERE TRUE''' + until_sql + '''
                     ORDER BY l."Station", m."Tab_DateTime" DESC
                     LIMIT 10
                 '''
                 params = {}
 
+            if until:
+                params['until'] = until
             with engine.connect() as connection:
                 result = connection.execute(text(sql_query), params)
                 data = []

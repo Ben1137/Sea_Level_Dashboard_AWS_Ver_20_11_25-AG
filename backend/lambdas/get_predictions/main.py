@@ -3,10 +3,19 @@ import json
 import logging
 import sys
 import os
+import time
 import pandas as pd
 import numpy as np
 from datetime import datetime, timedelta
 from typing import Optional, Dict, List
+from contextvars import ContextVar
+
+# Free plan: forecasts are computed only from data before this time (today 00:00). Set per request
+# by lambda_handler from "data_until" (added by app.py, never taken from the browser).
+_DATA_UNTIL: ContextVar[Optional[datetime]] = ContextVar("data_until", default=None)
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)  # defined before the optional imports that log
 
 # Add paths for shared modules
 current_dir = os.path.dirname(os.path.abspath(__file__))
@@ -55,12 +64,42 @@ except ImportError:
     logger.warning("Baseline integration not available for predictions")
     BASELINE_INTEGRATION_AVAILABLE = False
 
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger(__name__)
 
-# Cache for models (in production, use Redis or similar)
-MODEL_CACHE = {}
+class _TTLCache:
+    """Small bounded TTL cache for forecasts (one per process).
+
+    The previous plain dict grew without limit (one entry per station × steps, steps up to 2000)
+    and used timedelta.seconds, which wraps every 24 h, so day-old forecasts looked fresh again.
+    """
+
+    def __init__(self, ttl_seconds, max_entries):
+        from collections import OrderedDict
+        self.ttl, self.max = ttl_seconds, max_entries
+        self._d = OrderedDict()
+
+    def get(self, key):
+        item = self._d.get(key)
+        if item is None:
+            return None
+        stored, value = item
+        if time.monotonic() - stored > self.ttl:
+            self._d.pop(key, None)
+            return None
+        self._d.move_to_end(key)
+        return value
+
+    def set(self, key, value):
+        self._d[key] = (time.monotonic(), value)
+        self._d.move_to_end(key)
+        while len(self._d) > self.max:
+            self._d.popitem(last=False)
+
+    def clear(self):
+        self._d.clear()
+
+
 CACHE_EXPIRY = 3600  # 1 hour
+MODEL_CACHE = _TTLCache(CACHE_EXPIRY, max_entries=int(os.getenv("PREDICTION_CACHE_ENTRIES", "64")))
 
 
 def get_prediction_data(station: str, days_back: int = 30) -> pd.DataFrame:
@@ -69,16 +108,16 @@ def get_prediction_data(station: str, days_back: int = 30) -> pd.DataFrame:
         return pd.DataFrame()
     
     try:
-        end_date = datetime.now()
+        end_date = _DATA_UNTIL.get() or datetime.now()
         start_date = end_date - timedelta(days=days_back)
         
         sql_query = '''
             SELECT m."Tab_DateTime", m."Tab_Value_mDepthC1"
-            FROM "Monitors_info2" m
+            FROM "Monitors_effective" m
             JOIN "Locations" l ON m."Tab_TabularTag" = l."Tab_TabularTag"
             WHERE l."Station" = :station
             AND m."Tab_DateTime" >= :start_date
-            AND m."Tab_DateTime" <= :end_date
+            AND m."Tab_DateTime" < :end_date
             AND m."Tab_Value_mDepthC1" IS NOT NULL
             ORDER BY m."Tab_DateTime"
         '''
@@ -167,12 +206,11 @@ def kalman_predict(station: str, steps: int = 240) -> Optional[List[Dict]]:
         logger.info(f"Starting Kalman prediction for station={station}, steps={steps}")
         
         # Check cache
-        cache_key = f"kalman_{station}_{steps}"
-        if cache_key in MODEL_CACHE:
-            cached_time, cached_result = MODEL_CACHE[cache_key]
-            if (datetime.now() - cached_time).seconds < CACHE_EXPIRY:
-                logger.info(f"Using cached Kalman prediction for {station}")
-                return cached_result
+        cache_key = f"kalman_{station}_{steps}_{_DATA_UNTIL.get() or 'live'}"
+        cached_result = MODEL_CACHE.get(cache_key)
+        if cached_result is not None:
+            logger.info(f"Using cached Kalman prediction for {station}")
+            return cached_result
         
         # Get historical data (need more for Kalman filter)
         logger.info(f"Fetching historical data for {station}")
@@ -242,7 +280,7 @@ def kalman_predict(station: str, steps: int = 240) -> Optional[List[Dict]]:
         })
         
         # Cache result
-        MODEL_CACHE[cache_key] = (datetime.now(), result)
+        MODEL_CACHE.set(cache_key, result)
         
         logger.info(f"Kalman filter prediction completed for {station}: "
                    f"{len(result)} points with confidence intervals")
@@ -445,6 +483,8 @@ def lambda_handler(event, context):
         # Normalize model names to handle frontend variations
         models = [normalize_model_name(m) for m in raw_models]
         steps = int(params.get('steps', 240))
+        until = params.get('data_until')
+        _DATA_UNTIL.set(datetime.fromisoformat(until) if until else None)
         
         logger.info(f"stations_param: {stations_param}")
         

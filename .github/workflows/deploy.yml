@@ -1,0 +1,69 @@
+name: Deploy
+
+# Manual deploys only. Uses GitHub OIDC → an IAM role in the company account (no stored AWS keys).
+# Repository settings → Environments → dev / stg / prod:
+#   variables: AWS_DEPLOY_ROLE_ARN, and every key from infra/params.example.env
+#   stg and prod: add required reviewers; prod: allow deployments from the main branch only.
+on:
+  workflow_dispatch:
+    inputs:
+      env:
+        description: Environment
+        type: choice
+        options: [dev, stg, prod]
+        default: dev
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: deploy-${{ inputs.env }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.env }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: il-central-1
+      - uses: aws-actions/setup-sam@v2
+        with:
+          use-installer: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Write parameters
+        run: |
+          cat > /tmp/params.env <<PARAMS
+          AWS_REGION=il-central-1
+          VPC_ID=${{ vars.VPC_ID }}
+          PRIVATE_SUBNET_IDS=${{ vars.PRIVATE_SUBNET_IDS }}
+          ONPREM_CIDR=${{ vars.ONPREM_CIDR }}
+          ONPREM_DB_PORT=${{ vars.ONPREM_DB_PORT || '5432' }}
+          ONPREM_SECRET_ARN=${{ vars.ONPREM_SECRET_ARN }}
+          GOOGLE_CLIENT_ID=${{ vars.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET_NAME=${{ vars.GOOGLE_CLIENT_SECRET_NAME }}
+          COGNITO_DOMAIN_PREFIX=${{ vars.COGNITO_DOMAIN_PREFIX }}
+          ADMIN_EMAILS=${{ vars.ADMIN_EMAILS }}
+          ALLOWED_USERS=${{ vars.ALLOWED_USERS }}
+          SIGNUP_MODE=${{ vars.SIGNUP_MODE || 'open' }}
+          FORECAST_MAX_HOURS=${{ vars.FORECAST_MAX_HOURS || '72' }}
+          BILLING_SECRET_ARN=${{ vars.BILLING_SECRET_ARN }}
+          UPGRADE_URL=${{ vars.UPGRADE_URL }}
+          ALARM_EMAIL=${{ vars.ALARM_EMAIL }}
+          SYNC_SCHEDULE='${{ vars.SYNC_SCHEDULE || 'rate(1 minute)' }}'
+          SYNC_START_DATE=${{ vars.SYNC_START_DATE || '2020-01-01' }}
+          AURORA_MIN_ACU=${{ vars.AURORA_MIN_ACU || '0.5' }}
+          AURORA_MAX_ACU=${{ vars.AURORA_MAX_ACU || '4' }}
+          CUSTOM_DOMAIN=${{ vars.CUSTOM_DOMAIN }}
+          CREATE_VPC_ENDPOINTS=${{ vars.CREATE_VPC_ENDPOINTS || 'false' }}
+          PRIVATE_ROUTE_TABLE_IDS=${{ vars.PRIVATE_ROUTE_TABLE_IDS }}
+          ACM_CERTIFICATE_ARN=${{ vars.ACM_CERTIFICATE_ARN }}
+          SYNC_ENABLED=${{ vars.SYNC_ENABLED || 'true' }}
+          PARAMS
+      - run: scripts/deploy.sh ${{ inputs.env }} /tmp/params.env

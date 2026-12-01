@@ -1,9 +1,17 @@
 import React, { useState, useEffect } from 'react';
+import { useI18n } from '../i18n';
+import { describeWarning } from '../utils/imsWarnings';
+
+const SEVERITY_COLOR = { red: '#dc3545', orange: '#fd7e14', yellow: '#ffc107' };
+const ZONE_ICON = { sea: '🌊', aviation: '✈️', general: '⚠️' };
+const IMS_PAGE = { he: 'he', ar: 'ar' };
 
 const WarningsCard = ({ apiBaseUrl }) => {
+  const { t, lang } = useI18n();
   const [warnings, setWarnings] = useState([]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [fetchFailed, setFetchFailed] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
   const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
   const [touchStart, setTouchStart] = useState(null);
@@ -22,120 +30,84 @@ const WarningsCard = ({ apiBaseUrl }) => {
         if (response.ok) {
           const data = await response.json();
           setWarnings(data.warnings || []);
+          setCurrentIndex(0);
+          setFetchFailed(false);
+        } else {
+          // Keep whatever we showed last; don't claim "No active alerts" when IMS is unreachable
+          setFetchFailed(true);
         }
       } catch (error) {
         console.error('Error fetching warnings:', error);
+        setFetchFailed(true);
       } finally {
         setLoading(false);
       }
     };
 
     fetchWarnings();
-    const interval = setInterval(fetchWarnings, 15 * 60 * 1000);
+    const interval = setInterval(fetchWarnings, 10 * 60 * 1000);
     return () => clearInterval(interval);
   }, [apiBaseUrl]);
 
-  // Only cycle through warnings on desktop or when expanded
+  // Only cycle through warnings on mobile when expanded
   useEffect(() => {
-    if (warnings.length > 1 && (!isMobile || isExpanded)) {
+    if (warnings.length > 1 && isMobile && isExpanded) {
       const interval = setInterval(() => {
         setCurrentIndex(prev => (prev + 1) % warnings.length);
-      }, 4000);
+      }, 5000);
       return () => clearInterval(interval);
     }
   }, [warnings.length, isMobile, isExpanded]);
 
-  const getWarningColor = (severity) => {
-    switch (severity) {
-      case 'red': return '#dc3545';
-      case 'orange': return '#fd7e14';
-      case 'yellow': return '#ffc107';
-      default: return '#0d6efd';
-    }
-  };
-
-  const getWarningBadge = (description) => {
-    const text = description.toLowerCase();
-    if (text.includes('red')) return { color: '#dc3545', text: 'RED' };
-    if (text.includes('orange')) return { color: '#fd7e14', text: 'ORANGE' };
-    if (text.includes('yellow')) return { color: '#ffc107', text: 'YELLOW' };
-    return null;
-  };
-
-  const formatTitleWithTime = (title, pubDate) => {
-    if (!pubDate) return title;
-    const date = new Date(pubDate);
-    const ampm = date.toLocaleTimeString('en-US', { hour12: true }).split(' ')[1];
-    return `${title} ${ampm}`;
-  };
-
-  const getFullWarningText = (warning) => {
-    return warning.description?.replace(/^(red|orange|yellow)\s+warning\s+of\s+/i, '') || warning.title || '';
-  };
-
-  const getCompactWarningText = (warning) => {
-    const fullText = getFullWarningText(warning);
-    return isMobile && !isExpanded ? fullText.substring(0, 35) + (fullText.length > 35 ? '...' : '') : fullText;
-  };
-
-  const handleTouchStart = (e) => {
-    setTouchEnd(null);
-    setTouchStart(e.targetTouches[0].clientX);
-  };
-
-  const handleTouchMove = (e) => {
-    setTouchEnd(e.targetTouches[0].clientX);
-  };
-
+  const handleTouchStart = (e) => { setTouchEnd(null); setTouchStart(e.targetTouches[0].clientX); };
+  const handleTouchMove = (e) => setTouchEnd(e.targetTouches[0].clientX);
   const handleTouchEnd = () => {
-    if (!touchStart || !touchEnd) return;
-    if (!isExpanded || warnings.length <= 1) return;
-    
+    if (!touchStart || !touchEnd || !isExpanded || warnings.length <= 1) return;
     const distance = touchStart - touchEnd;
-    const isRightToLeftSwipe = distance > 50;
-    const isLeftToRightSwipe = distance < -50;
-    
-    if (isRightToLeftSwipe) {
-      setCurrentIndex(prev => (prev + 1) % warnings.length);
-    } else if (isLeftToRightSwipe) {
-      setCurrentIndex(prev => (prev - 1 + warnings.length) % warnings.length);
-    }
+    if (distance > 50) setCurrentIndex(prev => (prev + 1) % warnings.length);
+    else if (distance < -50) setCurrentIndex(prev => (prev - 1 + warnings.length) % warnings.length);
   };
 
-  const renderWarningWithBadge = (warning, index) => {
-    const badge = getWarningBadge(warning.description);
-    const displayText = getCompactWarningText(warning);
-    
+  const badge = (bg, text, title, fg = 'white') => (
+    <span title={title} style={{
+      backgroundColor: bg, color: fg, padding: '1px 6px', borderRadius: '3px',
+      fontSize: '0.7em', fontWeight: 'bold', marginInlineEnd: '6px', whiteSpace: 'nowrap',
+    }}>{text}</span>
+  );
+
+  const renderWarning = (w, index, compact) => {
+    const h = describeWarning(w, lang);
+    const color = SEVERITY_COLOR[h.sev] || '#0d6efd';
     return (
-      <div 
-        key={index}
+      <div
+        key={w.id || index}
         onClick={() => setIsExpanded(!isExpanded)}
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
-        style={{ 
-          cursor: 'pointer',
-          marginBottom: index < warnings.length - 1 ? '8px' : '0',
-          padding: '2px 0',
-          touchAction: isExpanded && warnings.length > 1 ? 'pan-x' : 'auto'
+        style={{
+          cursor: 'pointer', padding: '2px 0',
+          marginBottom: compact ? 0 : '10px',
+          touchAction: isExpanded && warnings.length > 1 ? 'pan-x' : 'auto',
+          opacity: w.upcoming ? 0.85 : 1,
         }}
       >
-        {badge && (
-          <span 
-            style={{ 
-              backgroundColor: badge.color, 
-              color: 'white', 
-              padding: '2px 6px', 
-              borderRadius: '3px', 
-              fontSize: '0.7em', 
-              fontWeight: 'bold',
-              marginRight: '6px'
-            }}
-          >
-            {badge.text}
-          </span>
+        <div style={{ whiteSpace: compact ? 'nowrap' : 'normal', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+          {badge(color, h.level, h.level, h.sev === 'yellow' ? '#212529' : 'white')}
+          {h.category !== 'general' && badge(h.category === 'sea' ? '#0d6efd' : '#6c757d', `${ZONE_ICON[h.category]} ${h.categoryLabel}`)}
+          {w.upcoming && badge('#495057', t('ims.warn.upcoming'))}
+          <span>– </span>
+          <strong>{h.type}</strong>
+          {h.typeEn && h.typeEn !== h.type && <span style={{ color: '#cfd8e3' }}> ({h.typeEn})</span>}
+          {h.zones && <span> · {h.zones}</span>}
+          {h.validity && <span style={{ color: '#9ec5fe' }}> · {h.validity}</span>}
+        </div>
+        {!compact && h.sentence && (
+          <div style={{ fontSize: '0.92em', color: '#cfd8e3', marginTop: '2px' }}
+               title={h.original ? `${t('ims.warn.original')}: ${h.original}` : undefined}>
+            {h.sentence}
+          </div>
         )}
-        {displayText}
       </div>
     );
   };
@@ -150,50 +122,51 @@ const WarningsCard = ({ apiBaseUrl }) => {
     );
   }
 
-  const currentWarning = warnings[currentIndex];
   const warningCount = warnings.length;
-  const color = currentWarning ? getWarningColor(currentWarning.severity) : '#28a745';
+  const seaCount = warnings.filter(w => w.category === 'sea').length;
+  const top = warnings[isMobile && isExpanded ? currentIndex : 0];
+  const color = top ? (SEVERITY_COLOR[describeWarning(top, lang).sev] || '#0d6efd') : '#28a745';
+  const collapsed = isMobile && !isExpanded;
 
   return (
-    <div 
-      className="stats-card" 
-      style={{ 
-        borderLeft: `4px solid ${color}`,
-        minHeight: isMobile && !isExpanded ? '60px' : 'auto',
-        maxHeight: isMobile && !isExpanded ? '60px' : 'none',
-        overflow: 'hidden',
-        transition: 'all 0.3s ease'
+    <div
+      className="stats-card"
+      style={{
+        borderInlineStart: `4px solid ${color}`,
+        minHeight: collapsed ? '60px' : 'auto',
+        maxHeight: collapsed ? '60px' : (isMobile ? 'none' : '220px'),
+        overflowY: collapsed ? 'hidden' : 'auto',
+        transition: 'all 0.3s ease',
       }}
     >
       <div className="card-body" style={{ padding: isMobile ? '8px 12px' : '12px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px', gap: '8px' }}>
           <h6 className="card-title mb-0" style={{ color, fontSize: isMobile ? '0.85rem' : '1rem' }}>
-            ⚠️ IMS ALERTS ({warningCount})
+            ⚠️ {t('alerts.title')} ({warningCount}){seaCount > 0 && !isMobile ? ` · 🌊 ${t('ims.warn.seaCount', { n: seaCount })}` : ''}
           </h6>
-          {isMobile && isExpanded && warningCount > 1 && (
+          {isMobile && isExpanded && warningCount > 1 ? (
             <div style={{ fontSize: '0.7rem', color: '#4dabf5' }}>
-              {currentIndex + 1}/{warningCount} • Swipe ↔️
-            </div>
-          )}
-        </div>
-        
-        <div style={{ fontSize: isMobile ? '0.75rem' : '0.85rem', lineHeight: '1.4' }}>
-          {warningCount === 0 ? (
-            <div className="text-success">
-              ✓ No Active Warnings
-            </div>
-          ) : isMobile && !isExpanded ? (
-            <div style={{ color: 'white' }}>
-              {renderWarningWithBadge(warnings[0], 0)}
-            </div>
-          ) : isMobile && isExpanded ? (
-            <div style={{ color: 'white' }}>
-              {renderWarningWithBadge(warnings[currentIndex], currentIndex)}
+              {currentIndex + 1}/{warningCount} • {t('alerts.swipe')} ↔️
             </div>
           ) : (
-            <div style={{ color: 'white' }}>
-              {warnings.map((warning, index) => renderWarningWithBadge(warning, index))}
-            </div>
+            <a href={`https://ims.gov.il/${IMS_PAGE[lang] || 'en'}/IMSWarnings`} target="_blank" rel="noopener noreferrer"
+               onClick={(e) => e.stopPropagation()} style={{ fontSize: '0.7rem', color: '#9ec5fe', whiteSpace: 'nowrap' }}>
+              {t('ims.warn.source')} ↗
+            </a>
+          )}
+        </div>
+
+        <div style={{ fontSize: isMobile ? '0.75rem' : '0.85rem', lineHeight: '1.4', color: 'white' }}>
+          {warningCount === 0 && fetchFailed ? (
+            <div className="text-warning">{t('alerts.unavailable')}</div>
+          ) : warningCount === 0 ? (
+            <div className="text-success">✓ {t('alerts.none')}</div>
+          ) : collapsed ? (
+            renderWarning(warnings[0], 0, true)
+          ) : isMobile ? (
+            renderWarning(warnings[currentIndex], currentIndex, false)
+          ) : (
+            warnings.map((w, i) => renderWarning(w, i, false))
           )}
         </div>
       </div>

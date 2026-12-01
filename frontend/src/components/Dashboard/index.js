@@ -1,3 +1,4 @@
+import { API_BASE_URL } from '../../config';
 import React, { useState, useEffect, useCallback, useRef, useMemo, Suspense, lazy } from 'react';
 import { Container, Row, Col, Card, Tabs, Tab, Badge, Button, Spinner } from 'react-bootstrap';
 import { Link } from 'react-router-dom';
@@ -14,6 +15,11 @@ import ErrorBoundary from '../ErrorBoundary';
 import DashboardHeader from './DashboardHeader';
 import DashboardFilters from './DashboardFilters';
 import CalibrationActionBar from './CalibrationActionBar';
+import ReportsPanel from './ReportsPanel';
+import PlansPanel from './PlansPanel';
+import { vh } from '../../utils/uiScale';
+import { useI18n } from '../../i18n';
+import { useAuth } from '../../auth/AuthProvider';
 import SeaLevelChart from './SeaLevelChart';
 import DashboardMap from './DashboardMap';
 import WarningsCard from '../WarningsCard';
@@ -28,7 +34,6 @@ import apiService from '../../services/apiService';
 import { calculateDelta } from '../../utils/deltaCalculator';
 import { formatDateTime } from '../../utils/dateUtils';
 
-const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://127.0.0.1:30886';
 
 /**
  * Safely format a number to fixed decimal places
@@ -46,6 +51,9 @@ const safeToFixed = (value, decimals = 3, fallback = '0.000') => {
 };
 
 function Dashboard() {
+  const { isAdmin, access, authDisabled } = useAuth();
+  const { t, stationName } = useI18n();
+  const maxForecastHours = access?.maxForecastHours || 72;
   // Use extracted hooks
   const { filters, filterValues, updateFilter, updateDateRange, toggleModel } = useFilters();
   const {
@@ -65,6 +73,8 @@ function Dashboard() {
   const [loading, setLoading] = useState(false);
   const [graphData, setGraphData] = useState([]);
   const [tableData, setTableData] = useState([]);
+  const [tideEvents, setTideEvents] = useState(null);   // Tidal Data: high/low tides per station
+  const [tidesNote, setTidesNote] = useState(null);
   const [predictions, setPredictions] = useState({});
   const [forecastData, setForecastData] = useState(null);
   const [stats, setStats] = useState({
@@ -443,7 +453,9 @@ function Dashboard() {
       const params = {
         start_date: filterValues.startDate,
         end_date: filterValues.endDate,
-        data_source: filterValues.dataType,
+        // Tidal Data = the sea-level series plus every high/low tide computed from it (/api/tides).
+        // The old SeaTides table is refreshed rarely on-prem, so recent dates returned 404.
+        data_source: 'default',
         include_outliers: filterValues.showAnomalies ? 'true' : 'false'
       };
 
@@ -479,8 +491,24 @@ function Dashboard() {
 
         setGraphData(allData || []);
 
+        let tideRows = null;
+        if (filterValues.dataType === 'tides') {
+          try {
+            const t = await apiService.getTides(stationsToFetch, filterValues.startDate, filterValues.endDate);
+            tideRows = t?.events || [];
+            setTidesNote(tideRows.length ? null : 'No high/low tides found in this range');
+          } catch (e) {
+            tideRows = [];
+            setTidesNote(e.data?.detail || e.data?.error || 'Tidal analysis is unavailable for this range');
+          }
+        } else {
+          setTidesNote(null);
+        }
+        if (!isMounted.current) return;
+        setTideEvents(tideRows);
+
         // Sort data in ASC order by default (oldest to newest)
-        setTableData([...(allData || [])].sort((a, b) => {
+        setTableData([...(tideRows || allData || [])].sort((a, b) => {
           const dateA = a.Tab_DateTime || a.Date || '';
           const dateB = b.Tab_DateTime || b.Date || '';
           return dateA.localeCompare(dateB);
@@ -502,6 +530,17 @@ function Dashboard() {
       isFetchingRef.current = false;
     }
   }, [stationsFetched, selectedStations, stations, filterValues, calculateStats]);
+
+  // After a calibration commit or undo, reload the corrected series immediately.
+  const lastCalibrationResult = useRef(null);
+  useEffect(() => {
+    const result = calibrationHook.commitResult;
+    if (result && result !== lastCalibrationResult.current && result.success !== false) {
+      lastCalibrationResult.current = result;
+      apiService.clearCache();
+      fetchData();
+    }
+  }, [calibrationHook.commitResult, fetchData]);
 
   // Debounced fetch trigger
   useEffect(() => {
@@ -547,7 +586,7 @@ function Dashboard() {
       const params = new URLSearchParams({
         stations: stationParam,
         model: modelParam,
-        steps: filters.forecastHours.toString()
+        steps: String(Math.min(filters.forecastHours, maxForecastHours))   // server caps it too
       });
 
       console.log('Fetching predictions:', {
@@ -614,7 +653,7 @@ function Dashboard() {
         setPredictions({});
       }
     }
-  }, [filters.predictionModels, filters.forecastHours]);
+  }, [filters.predictionModels, filters.forecastHours, maxForecastHours]);
 
   // Effect for predictions
   useEffect(() => {
@@ -641,7 +680,21 @@ function Dashboard() {
     isFullscreen: isGraphFullscreen,
     isMobile,
     calibrationPreviewData: filters.calibrationPreviewData,
+    tideEvents: filters.dataType === 'tides' ? tideEvents : null,
+    calibrationEditor: isAdmin && filters.calibrationMode && calibrationHook.samples
+      ? { station: calibrationHook.targetStation, samples: calibrationHook.samples.samples, selection: calibrationHook.selection }
+      : null,
   });
+
+  // Calibration editor: focus the chart on the correction window (± 5 % margin) while editing
+  const editorRange = useMemo(() => {
+    if (!isAdmin || !filters.calibrationMode || !calibrationHook.samples) return null;
+    const a = new Date(filterValues.calibrationStart).getTime();
+    const b = new Date(filterValues.calibrationEnd).getTime();
+    if (!Number.isFinite(a) || !Number.isFinite(b) || b <= a) return null;
+    const pad = (b - a) * 0.05;
+    return { min: a - pad, max: b + pad };
+  }, [isAdmin, filters.calibrationMode, calibrationHook.samples, filterValues.calibrationStart, filterValues.calibrationEnd]);
 
   // Point selection handlers
   const handlePointSelect = useCallback((pointData) => {
@@ -760,6 +813,24 @@ function Dashboard() {
     });
   }, [activeTab, tableData, predictions, selectedStations, filterValues.endDate]);
 
+  const exportCsv = useCallback(async () => {
+    const station = selectedStations.filter((s) => s !== 'All Stations')[0] || 'All Stations';
+    try {
+      await apiService.exportData({ station, startDate: filterValues.startDate, endDate: filterValues.endDate });
+    } catch (err) {
+      alert('Export failed. Please try again.');
+    }
+  }, [selectedStations, filterValues.startDate, filterValues.endDate]);
+
+  const exportRawCsv = useCallback(async () => {
+    const station = selectedStations.filter((s) => s !== 'All Stations')[0] || 'All Stations';
+    try {
+      await apiService.exportData({ station, startDate: filterValues.startDate, endDate: filterValues.endDate, series: 'raw' });
+    } catch (err) {
+      alert('Export failed. Please try again.');
+    }
+  }, [selectedStations, filterValues.startDate, filterValues.endDate]);
+
   // Sorted table data
   const sortedTableData = useMemo(() => {
     if (!tableData || tableData.length === 0) return [];
@@ -866,10 +937,13 @@ function Dashboard() {
                 onModelChange={toggleModel}
                 onExportGraph={exportGraph}
                 onExportData={exportTable}
+                onExportCsv={exportCsv}
+                onExportRawCsv={isAdmin ? exportRawCsv : undefined}
                 isMobile={isMobile}
                 filtersOpen={filtersOpen}
                 setFiltersOpen={setFiltersOpen}
-                calibrationHook={calibrationHook}
+                calibrationHook={isAdmin ? calibrationHook : null}
+                selectedPoints={selectedPoints}
               />
             </Col>
 
@@ -887,26 +961,26 @@ function Dashboard() {
               {/* Stats Grid - Responsive KPI Cards */}
               <div className="kpi-grid">
                 <StatsCard
-                  label="Current Level"
+                  label={t('kpi.currentLevel')}
                   value={safeToFixed(stats.current_level, 3, '0.000')}
                   unit="m"
                   isMobile={isMobile}
                 />
                 <StatsCard
-                  label="24h Change"
+                  label={t('kpi.change24h')}
                   value={`${stats['24h_change'] >= 0 ? '+' : ''}${safeToFixed(stats['24h_change'], 3, '0.000')}`}
                   unit="m"
                   colorClass={stats['24h_change'] >= 0 ? 'green' : 'red'}
                   isMobile={isMobile}
                 />
                 <StatsCard
-                  label="Avg. Temp"
+                  label={t('kpi.avgTemp')}
                   value={safeToFixed(stats.avg_temp, 1, '0.0')}
                   unit="°C"
                   isMobile={isMobile}
                 />
                 <StatsCard
-                  label="Anomalies"
+                  label={t('kpi.anomalies')}
                   value={stats.anomalies}
                   isMobile={isMobile}
                 />
@@ -917,15 +991,15 @@ function Dashboard() {
                 <Card.Body>
                   <Tabs activeKey={activeTab} onSelect={setActiveTab} className="mb-3">
                     {/* Graph View Tab */}
-                    <Tab eventKey="graph" title="Graph View">
+                    <Tab eventKey="graph" title={t('tabs.graph')}>
                       {loading ? (
                         <div className="text-center p-5">
                           <Spinner animation="border" variant="primary" />
-                          <p className="mt-2">Loading data...</p>
+                          <p className="mt-2">{t('common.loading')}</p>
                         </div>
                       ) : graphData.length > 0 ? (
                         <div className="dashboard-chart-wrapper" style={{
-                          height: isGraphFullscreen ? '100vh' : '500px',
+                          height: isGraphFullscreen ? vh(100) : (isMobile ? '340px' : '500px'),
                           position: isGraphFullscreen ? 'fixed' : 'relative',
                           top: isGraphFullscreen ? 0 : 'auto',
                           left: isGraphFullscreen ? 0 : 'auto',
@@ -947,7 +1021,7 @@ function Dashboard() {
                                 fontSize: '0.75rem'
                               }}
                             >
-                              Full Screen
+                              {t('common.fullScreen')}
                             </Button>
                           )}
                           {/* Exit fullscreen button - centered at bottom */}
@@ -966,7 +1040,7 @@ function Dashboard() {
                                 onClick={toggleGraphFullscreen}
                                 style={{ fontSize: '0.75rem' }}
                               >
-                                Exit Full Screen
+                                {t('common.exitFullScreen')}
                               </Button>
                             </div>
                           )}
@@ -997,6 +1071,11 @@ function Dashboard() {
                             isMobile={isMobile}
                             isFullscreen={isGraphFullscreen}
                             onPointClick={handlePointSelect}
+                            boxSelect={Boolean(isAdmin && filters.calibrationMode && calibrationHook.selectMode)}
+                            xRange={editorRange}
+                            sunStation={filters.showSunTimes
+                              ? (selectedStations.find((st) => st !== 'All Stations') || 'Haifa') : null}
+                            onBoxSelect={calibrationHook.selectFromChart}
                           />
                           {deltaResult && (
                             <div style={{
@@ -1055,7 +1134,7 @@ function Dashboard() {
                         </div>
                       ) : (
                         <div className="text-center p-5">
-                          <p>No data to display. Select a station to view data.</p>
+                          <p>{t('common.noDataSelect')}</p>
                         </div>
                       )}
                       {/* Graph Fullscreen Button (Mobile) */}
@@ -1068,8 +1147,18 @@ function Dashboard() {
                             onClick={toggleGraphFullscreen}
                             style={{ fontSize: '0.75rem' }}
                           >
-                            Full Screen
+                            {t('common.fullScreen')}
                           </Button>
+                        </div>
+                      )}
+                      {filters.dataType === 'tides' && (
+                        <div className="mt-2 text-center small" role="status">
+                          {tidesNote
+                            ? <span className="text-warning">{tidesNote}</span>
+                            : <span style={{ color: '#8FA3BD' }}>
+                                ▲ high tide · ▼ low tide — {tideEvents?.length ?? 0} tides, computed from the
+                                validated series (see Table View for times)
+                              </span>}
                         </div>
                       )}
                       {/* Model Status Indicator */}
@@ -1085,7 +1174,7 @@ function Dashboard() {
                     </Tab>
 
                     {/* Table View Tab */}
-                    <Tab eventKey="table" title="Table View">
+                    <Tab eventKey="table" title={t('tabs.table')}>
                       <div
                         style={{
                           position: isTableFullscreen ? 'fixed' : 'relative',
@@ -1105,10 +1194,10 @@ function Dashboard() {
                         }}
                       >
                         <Tabs activeKey={tableTab} onSelect={setTableTab} className="mb-2">
-                          <Tab eventKey="historical" title="Historical">
+                          <Tab eventKey="historical" title={t('tabs.historical')}>
                             <div style={{
                               overflowX: 'auto',
-                              maxHeight: isTableFullscreen ? 'calc(100vh - 120px)' : 'clamp(300px, 40vh, 400px)',
+                              maxHeight: isTableFullscreen ? vh(100, '120px') : 'clamp(300px, 40vh, 400px)',
                               WebkitOverflowScrolling: 'touch'
                             }}>
                               {tableData.length > 0 ? (
@@ -1116,22 +1205,23 @@ function Dashboard() {
                                   <table className="table table-dark table-striped table-sm">
                                     <thead>
                                       <tr>
-                                        {renderSortableHeader('Date/Time', 'Tab_DateTime')}
-                                        {renderSortableHeader('Station', 'Station')}
+                                        {renderSortableHeader(t('table.dateTime'), 'Tab_DateTime')}
+                                        {renderSortableHeader(t('table.station'), 'Station')}
                                         {filters.dataType === 'tides' ? (
                                           <>
-                                            <th>High Tide (m)</th>
-                                            <th>Low Tide (m)</th>
+                                            <th>{t('table.tide')}</th>
+                                            <th>{t('table.level')}</th>
+                                            <th>{t('table.temperature')}</th>
                                           </>
                                         ) : (
                                           <>
-                                            <th>Sea Level (m)</th>
-                                            <th>Temperature (°C)</th>
+                                            <th>{t('table.seaLevel')}</th>
+                                            <th>{t('table.temperature')}</th>
                                           </>
                                         )}
-                                        <th>Anomaly</th>
-                                        {filters.trendline !== 'none' && <th>Trendline</th>}
-                                        {filters.analysisType !== 'none' && <th>Analysis</th>}
+                                        <th>{t('table.anomaly')}</th>
+                                        {filters.trendline !== 'none' && <th>{t('table.trendline')}</th>}
+                                        {filters.analysisType !== 'none' && <th>{t('table.analysis')}</th>}
                                       </tr>
                                     </thead>
                                     <tbody>
@@ -1139,12 +1229,13 @@ function Dashboard() {
                                         .slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage)
                                         .map((row, idx) => (
                                           <tr key={idx}>
-                                            <td>{filters.dataType === 'tides' ? row.Date : formatDateTime(row.Tab_DateTime)}</td>
-                                            <td>{row.Station}</td>
+                                            <td>{formatDateTime(row.Tab_DateTime)}</td>
+                                            <td>{stationName(row.Station)}</td>
                                             {filters.dataType === 'tides' ? (
                                               <>
-                                                <td>{safeToFixed(row.HighTide, 3, 'N/A')}</td>
-                                                <td>{safeToFixed(row.LowTide, 3, 'N/A')}</td>
+                                                <td>{row.Type === 'High' ? `▲ ${t('table.high')}` : `▼ ${t('table.low')}`}</td>
+                                                <td>{safeToFixed(row.Tab_Value_mDepthC1, 3, 'N/A')}</td>
+                                                <td>{safeToFixed(row.Tab_Value_monT2m, 1, 'N/A')}</td>
                                               </>
                                             ) : (
                                               <>
@@ -1187,7 +1278,7 @@ function Dashboard() {
                                   </div>
                                 </>
                               ) : (
-                                <p className="text-center">No data to display</p>
+                                <p className="text-center">{t('common.noData')}</p>
                               )}
                             </div>
 
@@ -1201,28 +1292,28 @@ function Dashboard() {
                                   onClick={toggleTableFullscreen}
                                   style={{ fontSize: '0.75rem' }}
                                 >
-                                  Full Screen
+                                  {t('common.fullScreen')}
                                 </Button>
                               </div>
                             )}
                           </Tab>
 
-                          <Tab eventKey="forecast" title="Forecast">
+                          <Tab eventKey="forecast" title={t('tabs.forecast')}>
                             <div style={{
                               overflowX: 'auto',
-                              maxHeight: isTableFullscreen ? 'calc(100vh - 120px)' : 'clamp(300px, 40vh, 400px)'
+                              maxHeight: isTableFullscreen ? vh(100, '120px') : 'clamp(300px, 40vh, 400px)'
                             }}>
                               {predictionRows.length > 0 ? (
                                 <>
                                   <table className="table table-dark table-striped">
                                     <thead>
                                       <tr>
-                                        <th>Station</th>
-                                        <th>Model</th>
-                                        <th>Date/Time</th>
-                                        <th>Predicted Level (m)</th>
-                                        <th>Type</th>
-                                        <th>Uncertainty</th>
+                                        <th>{t('table.station')}</th>
+                                        <th>{t('table.model')}</th>
+                                        <th>{t('table.dateTime')}</th>
+                                        <th>{t('table.predicted')}</th>
+                                        <th>{t('table.type')}</th>
+                                        <th>{t('table.uncertainty')}</th>
                                       </tr>
                                     </thead>
                                     <tbody>
@@ -1230,7 +1321,7 @@ function Dashboard() {
                                         .slice((forecastPage - 1) * itemsPerPage, forecastPage * itemsPerPage)
                                         .map((row, idx) => (
                                           <tr key={idx}>
-                                            <td>{row.station}</td>
+                                            <td>{stationName(row.station)}</td>
                                             <td>
                                               <Badge bg={row.model === 'kalman' ? 'success' : row.model === 'ensemble' ? 'warning' : 'info'}>
                                                 {row.model.toUpperCase()}
@@ -1279,7 +1370,7 @@ function Dashboard() {
                                   </div>
                                 </>
                               ) : (
-                                <p className="text-center">No predictions available. Select prediction models to see forecasts.</p>
+                                <p className="text-center">{t('common.noPredictions')}</p>
                               )}
                             </div>
                           </Tab>
@@ -1301,7 +1392,7 @@ function Dashboard() {
                               onClick={toggleTableFullscreen}
                               style={{ fontSize: '0.75rem' }}
                             >
-                              Exit Full Screen
+                              {t('common.exitFullScreen')}
                             </Button>
                           </div>
                         )}
@@ -1309,7 +1400,7 @@ function Dashboard() {
                     </Tab>
 
                     {/* Map View Tab */}
-                    <Tab eventKey="map" title="Map View">
+                    <Tab eventKey="map" title={t('tabs.map')}>
                       <DashboardMap
                         mapTab={mapTab}
                         onMapTabChange={setMapTab}
@@ -1326,11 +1417,11 @@ function Dashboard() {
                     </Tab>
 
                     {/* Waves Forecast Tab */}
-                    <Tab eventKey="forecast" title="Waves Forecast">
+                    <Tab eventKey="forecast" title={t('tabs.waves')}>
                       <Suspense fallback={
                         <div className="text-center p-5">
                           <Spinner animation="border" variant="primary" />
-                          <p className="mt-2">Loading forecast...</p>
+                          <p className="mt-2">{t('common.loadingForecast')}</p>
                         </div>
                       }>
                         <SeaForecastView apiBaseUrl={API_BASE_URL} />
@@ -1338,7 +1429,7 @@ function Dashboard() {
                     </Tab>
 
                     {/* Mariners Forecast Tab */}
-                    <Tab eventKey="mariners" title="Mariners Forecast">
+                    <Tab eventKey="mariners" title={t('tabs.mariners')}>
                       <div
                         style={{
                           position: isMarinersFullscreen ? 'fixed' : 'relative',
@@ -1374,7 +1465,7 @@ function Dashboard() {
                               onClick={toggleMarinersFullscreen}
                               style={{ fontSize: '0.75rem' }}
                             >
-                              Full Screen
+                              {t('common.fullScreen')}
                             </Button>
                           </div>
                         )}
@@ -1395,12 +1486,26 @@ function Dashboard() {
                               onClick={toggleMarinersFullscreen}
                               style={{ fontSize: '0.75rem' }}
                             >
-                              Exit Full Screen
+                              {t('common.exitFullScreen')}
                             </Button>
                           </div>
                         )}
                       </div>
                     </Tab>
+
+                    {/* Website reports — admin only (the API also refuses everyone else) */}
+                    {isAdmin && (
+                      <Tab eventKey="reports" title={t('tabs.reports')}>
+                        {activeTab === 'reports' && <ReportsPanel />}
+                      </Tab>
+                    )}
+
+                    {/* User plans (free / premium) — admin only, AWS sign-in only */}
+                    {isAdmin && !authDisabled && (
+                      <Tab eventKey="plans" title={t('tabs.users')}>
+                        {activeTab === 'plans' && <PlansPanel />}
+                      </Tab>
+                    )}
                   </Tabs>
                 </Card.Body>
               </Card>
@@ -1418,29 +1523,36 @@ function Dashboard() {
           fontSize: isMobile ? '0.8rem' : '0.95rem'
         }}>
           <p style={{ color: '#a0c8f0', margin: 0 }}>
-            2025 Survey of Israel. All rights reserved.
+            {t('footer.rights', { year: new Date().getFullYear() })}
             {!isMobile && (
-              <> | <Link to="/disclaimer" style={{ color: '#4dabf5' }}>Disclaimer</Link></>
+              <> | <Link to="/disclaimer" style={{ color: '#4dabf5' }}>{t('footer.disclaimer')}</Link></>
             )}
           </p>
           {isMobile && (
             <p style={{ color: '#a0c8f0', margin: '5px 0 0 0' }}>
-              <Link to="/disclaimer" style={{ color: '#4dabf5' }}>Disclaimer</Link>
+              <Link to="/disclaimer" style={{ color: '#4dabf5' }}>{t('footer.disclaimer')}</Link>
             </p>
           )}
         </footer>
       </div>
 
       {/* Calibration action bar — floats at bottom when a preview is loaded */}
-      <CalibrationActionBar
-        isVisible={filters.calibrationMode && !!filters.calibrationPreviewData}
-        offset={filters.calibrationOffset}
-        station={calibrationHook.targetStation || ''}
-        isCommitting={calibrationHook.isCommitting}
-        commitResult={calibrationHook.commitResult}
-        onConfirm={calibrationHook.commitCalibration}
-        onCancel={calibrationHook.cancelCalibration}
-      />
+      {isAdmin && (
+        <CalibrationActionBar
+          preview={filters.calibrationMode ? filters.calibrationPreviewData : null}
+          mode={filters.calibrationCorrectionType || 'offset'}
+          offset={filters.calibrationOffset}
+          station={calibrationHook.targetStation || ''}
+          error={calibrationHook.error}
+          isCommitting={calibrationHook.isCommitting}
+          commitBlocked={calibrationHook.offsetBlocked}
+          isReverting={calibrationHook.isReverting}
+          commitResult={calibrationHook.commitResult}
+          onConfirm={calibrationHook.commitCalibration}
+          onCancel={calibrationHook.dismissResult}
+          onRevert={calibrationHook.revertLastCalibration}
+        />
+      )}
     </ErrorBoundary>
   );
 }

@@ -18,6 +18,7 @@ body {
 .dash-container {
   background-color: #0c1c35;
   min-height: 100vh;
+  min-height: calc(100vh / var(--ui-scale, 1)); /* page zoom (utils/uiScale.js) shrinks vh */
   overflow-x: hidden;
 }
 
@@ -650,16 +651,8 @@ div[style*="height: 500px"] {
     height: 250px;
   }
   
-  /* Stack all content vertically */
-  .d-flex {
-    flex-direction: column !important;
-  }
-  
-  /* Full width buttons */
-  .btn {
-    width: 100%;
-    margin-bottom: 8px;
-  }
+  /* (removed: ".d-flex { flex-direction: column !important }" and full-width .btn — they broke every
+     row on phones: station checkboxes, favourite stars, header, toolbars. See mobile.css.) */
 }
 
 /* ========== PLOTLY RESPONSIVE CONFIG ========== */
@@ -1692,4 +1685,16 @@ textarea:focus,
     background-color: transparent !important;
     color: blue !important;
   }
+}
+/* Calibration action bar (admin only) */
+.calibration-action-bar {
+  position: fixed;
+  left: 0; right: 0; bottom: 0;
+  z-index: 1040;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 12px;
+  padding: 10px 24px calc(10px + env(safe-area-inset-bottom));
+  background: rgba(10, 20, 40, 0.97);
+  border-top: 1px solid #2a3f5f;
+  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.4);
+  color: #c9d6ea;
 }

@@ -1,0 +1,147 @@
+/* ==========================================================================
+   Phone / PWA layout and right-to-left languages. Loaded after App.css, so it wins.
+   ========================================================================== */
+
+/* ---------- Header: one row on every screen ---------- */
+.app-header {
+  display: flex;
+  flex-wrap: nowrap !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: calc(10px + env(safe-area-inset-top));
+  padding-inline-start: calc(15px + env(safe-area-inset-left));
+  padding-inline-end: calc(15px + env(safe-area-inset-right));
+}
+.header-brand { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1 1 auto; }
+.header-logo { height: 40px; cursor: pointer; flex-shrink: 0; }
+.header-titles { min-width: 0; display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; }
+.header-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0 !important; flex: 0 1 auto !important; }
+.header-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.header-actions .accessibility-fab { margin-top: 0 !important; }
+.lang-select {
+  background: #1e3c72; color: #fff; border: 1px solid #3b82f6; border-radius: 8px;
+  padding: 4px 8px; font-size: 0.85rem; max-width: 120px; cursor: pointer;
+}
+.lang-select:focus { outline: 2px solid #60a5fa; outline-offset: 1px; }
+
+/* ---------- Phones ---------- */
+@media (max-width: 768px) {
+  body { padding-bottom: env(safe-area-inset-bottom); }
+
+  .app-header { padding-top: calc(6px + env(safe-area-inset-top)); padding-bottom: 6px; gap: 8px; }
+  .header-logo { height: 28px; }
+  .header-titles { flex-direction: column; align-items: flex-start; gap: 0; }
+  .header-title {
+    font-size: 1.05rem !important;
+    width: auto !important;
+    /* the gradient text looked blurred on iPhone — plain white on phones */
+    background: none !important;
+    -webkit-text-fill-color: #fff !important;
+    color: #fff !important;
+  }
+  #current-time { font-size: 11px !important; width: auto !important; font-weight: 600; opacity: 0.85; }
+  .header-actions { gap: 6px; }
+  .header-actions .accessibility-fab { width: 34px !important; height: 34px !important; font-size: 18px !important; }
+  .lang-select { font-size: 0.8rem; padding: 4px 6px; max-width: 92px; }
+  .user-menu .badge { font-size: 0.65rem; }
+
+  /* page edges */
+  .dash-container > .container-fluid { padding-left: 8px !important; padding-right: 8px !important; }
+
+  /* IMS alerts: one compact block (tap to expand) */
+  .dash-container .stats-card { padding: 0 !important; margin-bottom: 0; }
+  .dash-container .stats-card .card-body { padding: 8px 12px !important; }
+  .dash-container .stats-card .card-title { font-size: 0.8rem !important; }
+  .dash-container > .container-fluid > .row.mb-3 { margin-bottom: 8px !important; }
+
+  /* Filters: a compact bar that opens a bottom sheet */
+  .filters-bar {
+    display: flex; align-items: center; gap: 8px; width: 100%;
+    background: #1e3c72; color: #fff; border: 1px solid #2a4a8c; border-radius: 12px;
+    padding: 10px 12px; margin-bottom: 8px; font-size: 0.9rem; text-align: start;
+  }
+  .filters-bar:active { background: #24477f; }
+  .filters-bar-title { font-weight: 600; flex-shrink: 0; }
+  .filters-bar-summary {
+    flex: 1 1 auto; min-width: 0; color: #a0c8f0; font-size: 0.8rem;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .filters-bar-chevron { color: #60a5fa; flex-shrink: 0; }
+
+  /* KPI tiles: 2 x 2, small */
+  .kpi-grid {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+    margin-bottom: 8px !important;
+  }
+  .kpi-grid .stat-card { min-width: 0 !important; margin-bottom: 0 !important; border-radius: 10px; }
+  .kpi-grid .stat-card::before { height: 3px !important; }
+  .kpi-grid .stat-label { letter-spacing: 0.3px; }
+
+  /* Tabs: one scrollable row, no scrollbar */
+  .nav-tabs { flex-wrap: nowrap !important; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+  .nav-tabs::-webkit-scrollbar { display: none; }
+  .nav-tabs .nav-link { padding: 8px 10px !important; font-size: 0.85rem !important; }
+
+  .card-body { padding: 10px !important; }
+}
+
+/* ---------- Bottom sheet (phones) ---------- */
+.filters-sheet.offcanvas-bottom {
+  height: 88vh !important;
+  height: 88dvh !important;
+  background: #0f2142;
+  color: #fff;
+  border-top-left-radius: 18px;
+  border-top-right-radius: 18px;
+  border-top: 1px solid #2a4a8c;
+}
+.filters-sheet .offcanvas-header {
+  padding: 14px 16px 8px;
+  border-bottom: 1px solid #1e3c72;
+  position: relative;
+}
+.filters-sheet .offcanvas-header::before {       /* grab handle */
+  content: ''; position: absolute; top: 6px; left: 50%; width: 40px; height: 4px;
+  margin-left: -20px; border-radius: 2px; background: #3b5b8f;
+}
+.filters-sheet .offcanvas-title { font-size: 1.05rem; font-weight: 600; }
+.filters-sheet .offcanvas-body { padding: 8px 12px; overscroll-behavior: contain; }
+.filters-sheet .filters-card { background: transparent !important; box-shadow: none !important; margin: 0; }
+.filters-sheet .filters-card .card-body {
+  padding: 0 !important; max-height: none !important; overflow: visible !important; border: 0 !important;
+}
+.filters-sheet .form-label { font-size: 0.8rem !important; color: #a0c8f0; margin-top: 6px; }
+.filters-sheet .form-check { font-size: 0.95rem; text-align: start; }
+.filters-sheet-footer {
+  padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+  border-top: 1px solid #1e3c72; background: #0f2142;
+}
+
+/* stations: name and star on one line, larger touch targets */
+.station-row { flex-direction: row !important; justify-content: space-between; gap: 8px; padding: 3px 0; }
+.station-row .form-check { margin-bottom: 0; text-align: start; }
+.station-row .btn-link { font-size: 1.05rem; line-height: 1; text-decoration: none; min-width: 32px; }
+
+/* hints under fields were nearly invisible on the dark background */
+.filters-card .text-muted { color: #8fa8c8 !important; }
+
+/* ---------- Right-to-left (Hebrew, Arabic) ---------- */
+[dir='rtl'] .offcanvas-header .btn-close { margin-left: 0 !important; margin-right: auto !important; }
+[dir='rtl'] body { text-align: right; }
+[dir='rtl'] .form-check { padding-left: 0; padding-right: 1.5em; }
+[dir='rtl'] .form-check .form-check-input { float: right; margin-left: 0; margin-right: -1.5em; }
+[dir='rtl'] .form-select { background-position: left 0.75rem center; padding-right: 0.75rem; padding-left: 2.25rem; }
+[dir='rtl'] .dropdown-menu { text-align: right; }
+[dir='rtl'] .ms-2 { margin-left: 0 !important; margin-right: 0.5rem !important; }
+[dir='rtl'] .me-2 { margin-right: 0 !important; margin-left: 0.5rem !important; }
+[dir='rtl'] .ms-auto { margin-left: 0 !important; margin-right: auto !important; }
+[dir='rtl'] .text-start { text-align: right !important; }
+[dir='rtl'] table { text-align: right; }
+/* charts, maps and numbers keep left-to-right */
+[dir='rtl'] .chart-container,
+[dir='rtl'] .leaflet-container,
+[dir='rtl'] .stat-value { direction: ltr; }

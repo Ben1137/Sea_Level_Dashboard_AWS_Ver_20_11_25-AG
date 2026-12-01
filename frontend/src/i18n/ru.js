@@ -1,0 +1,53 @@
+const ru = {
+  app: { title: 'Мониторинг уровня моря', titleShort: 'Уровень моря' },
+  header: { language: 'Язык' },
+  station: { Acre: 'Акко', Haifa: 'Хайфа', Yafo: 'Яффо', Ashdod: 'Ашдод', Ashkelon: 'Ашкелон', Eilat: 'Эйлат' },
+  kpi: { currentLevel: 'Текущий уровень', change24h: 'Изменение за 24 ч', avgTemp: 'Ср. температура', anomalies: 'Аномалии' },
+  tabs: {
+    graph: 'График', table: 'Таблица', map: 'Карта', waves: 'Прогноз волн', mariners: 'Прогноз для моряков',
+    reports: 'Отчёты', users: 'Пользователи', historical: 'История', forecast: 'Прогноз',
+  },
+  filters: {
+    filters: 'Фильтры', show: 'Фильтры', done: 'Показать', dateRange: 'Период',
+    stations: 'Станции ({n}/3)', allStations: 'Все станции', selectUpTo3: 'Можно выбрать до 3 станций',
+    favorites: 'Избранное', addFavorite: 'Добавить в избранное', removeFavorite: 'Убрать из избранного',
+    dataType: 'Тип данных', dataDefault: 'Измерения', dataTides: 'Приливы и отливы',
+    trendline: 'Линия тренда', none: 'Нет', d7: '7 дней', d30: '30 дней', d90: '90 дней', y1: '1 год',
+    lastDecade: 'Последнее десятилетие', lastTwoDecades: 'Последние два десятилетия', allTime: 'Весь период',
+    analysisType: 'Тип анализа', avg3h: 'Среднее за 3 ч', avg6h: 'Среднее за 6 ч', avg24h: 'Среднее за 24 ч',
+    allAnalyses: 'Все виды анализа',
+    showAnomalies: 'Показать аномалии', anomaliesHint: 'По израильским правилам мониторинга уровня моря',
+    showSun: 'Показать восход / закат',
+    predictionModels: 'Модели прогноза', kalman: 'Фильтр Калмана', ensemble: 'Ансамбль', arima: 'ARIMA',
+    max3: 'Не более 3 станций',
+    forecastPeriod: 'Горизонт прогноза', h24: '24 часа', h48: '48 часов (2 дня)', h72: '72 часа (3 дня)',
+    week1: '1 неделя', weeks2: '2 недели', currentHours: 'Выбрано: {n} ч', upTo3Days: '(до 3 дней)',
+    exportGraph: 'Экспорт графика', exportExcel: 'Экспорт в Excel', downloadCsv: 'Скачать CSV', rawCsv: 'Исходный CSV',
+    freePlan: 'Бесплатный тариф: данные до {date}.', upgradeLive: 'Перейти на данные в реальном времени', premiumLive: 'Премиум показывает данные в реальном времени.',
+  },
+  dates: {
+    quickSelect: 'Быстрый выбор', today: 'Сегодня', yesterday: 'Вчера', last7: 'Последние 7 дней', last30: 'Последние 30 дней',
+    thisMonth: 'Этот месяц', lastMonth: 'Прошлый месяц', apply: 'Применить', cancel: 'Отмена', from: 'С', to: 'По',
+  },
+  common: {
+    loading: 'Загрузка данных...', noDataSelect: 'Нет данных. Выберите станцию.',
+    noData: 'Нет данных', fullScreen: 'Во весь экран', exitFullScreen: 'Выйти из полноэкранного режима',
+    loadingForecast: 'Загрузка прогноза...', loadingMap: 'Загрузка карты...',
+    noPredictions: 'Прогнозов нет. Выберите модель прогноза.',
+  },
+  table: {
+    station: 'Станция', dateTime: 'Дата/время', tide: 'Прилив/отлив', level: 'Уровень (м)', seaLevel: 'Уровень моря (м)',
+    temperature: 'Температура (°C)', anomaly: 'Аномалия', trendline: 'Тренд', analysis: 'Анализ',
+    model: 'Модель', predicted: 'Прогноз уровня (м)', type: 'Тип', uncertainty: 'Неопределённость', high: 'Прилив', low: 'Отлив',
+  },
+  chart: { axis: 'Уровень моря (м)', sunLegend: 'восход ↑ / закат ↓' },
+  alerts: { title: 'Предупреждения IMS', swipe: 'Листайте', unavailable: 'Предупреждения недоступны — повтор', none: 'Активных предупреждений нет' },
+  auth: {
+    signIn: 'Войти через Google', prompt: 'Войдите с аккаунтом Google, чтобы видеть данные станций.',
+    plans: 'Бесплатно: данные до полуночи и прогноз на 3 дня. Премиум: данные в реальном времени каждую минуту.',
+    contact: 'Если не удаётся войти, обратитесь в Израильский центр картографии.', signingIn: 'Выполняется вход…',
+    signOut: 'Выйти', admin: 'Админ', premium: 'Премиум', free: 'Бесплатно', upgrade: 'Улучшить',
+  },
+  footer: { rights: '{year} Израильский центр картографии. Все права защищены.', disclaimer: 'Отказ от ответственности' },
+};
+export default ru;

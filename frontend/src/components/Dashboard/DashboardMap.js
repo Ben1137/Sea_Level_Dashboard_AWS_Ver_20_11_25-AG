@@ -1,10 +1,11 @@
+import { API_BASE_URL } from '../../config';
 import React, { Suspense, lazy } from 'react';
 import { Card, Tabs, Tab, Button, Spinner } from 'react-bootstrap';
 import GovMapViewer from '../GovMap/GovMapViewer';
+import { NativeScale } from '../../utils/uiScale';
 
 const OSMMap = lazy(() => import('../OSMMap'));
 
-const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://127.0.0.1:30886';
 
 const DashboardMap = ({
   mapTab,
@@ -55,6 +56,7 @@ const DashboardMap = ({
           borderRadius: isFullscreen ? '0' : '8px',
           overflow: 'hidden'
         }}>
+          <NativeScale>
           <GovMapViewer
             key={`govmap-${filterEndDate}`}
             selectedDate={filterEndDate}
@@ -66,6 +68,7 @@ const DashboardMap = ({
               height: '100%'
             }}
           />
+          </NativeScale>
         </div>
       ) : (
         <div className="text-center p-5">
@@ -82,6 +85,7 @@ const DashboardMap = ({
           width: '100%',
           height: mapHeight
         }}>
+          <NativeScale>
           <Suspense fallback={
             <div className="d-flex justify-content-center align-items-center" style={{ height: '100%' }}>
               <Spinner animation="border" />
@@ -95,6 +99,7 @@ const DashboardMap = ({
               forecastData={forecastData}
             />
           </Suspense>
+          </NativeScale>
         </div>
       );
     }

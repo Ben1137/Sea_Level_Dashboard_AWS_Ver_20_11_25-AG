@@ -1,0 +1,23 @@
+# AWS Lambda container image for all backend functions (API, calibration, sync, migrate, Cognito trigger).
+FROM public.ecr.aws/lambda/python:3.12
+
+COPY requirements-lambda.txt ${LAMBDA_TASK_ROOT}/
+RUN pip install --no-cache-dir -r ${LAMBDA_TASK_ROOT}/requirements-lambda.txt \
+ && python3 -c "\
+import os, shutil; \
+[shutil.rmtree(os.path.join(r,d)) \
+ for r,ds,_ in os.walk('/var/lang', topdown=True) \
+ for d in list(ds) \
+ if d == '__pycache__' \
+ or (d == 'tests' and 'site-packages' in r)]; \
+"
+
+COPY app.py lambda_entry.py mapframe.html mariners_mapframe.html ${LAMBDA_TASK_ROOT}/
+COPY shared/ ${LAMBDA_TASK_ROOT}/shared/
+COPY lambdas/ ${LAMBDA_TASK_ROOT}/lambdas/
+COPY migrations/ ${LAMBDA_TASK_ROOT}/migrations/
+COPY reports/ ${LAMBDA_TASK_ROOT}/reports/
+ENV MPLCONFIGDIR=/tmp/matplotlib
+
+# Default; each function overrides ImageConfig.Command in infra/template.yaml
+CMD ["lambda_entry.api_handler"]
