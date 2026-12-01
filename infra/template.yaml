@@ -80,7 +80,7 @@ Parameters:
     Default: benp@mapi.gov.il
   AuroraEngineVersion:
     Type: String
-    Default: '16.4'
+    Default: '16.15'
   AuroraMinACU:
     Type: Number
     Default: 0.5
