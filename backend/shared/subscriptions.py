@@ -1,4 +1,4 @@
-"""
+﻿"""
 Premium subscriptions = membership of the Cognito group PREMIUM_GROUP ("premium").
 
 Who changes it:
@@ -53,6 +53,33 @@ def _client():
     return boto3.client("cognito-idp")
 
 
+# ---------------------------------------------------------------------------
+# Lambda-invoke routing (used when COGNITO_ACCESS_FUNCTION is set)
+# VPC-bound Lambdas cannot reach cognito-idp directly but CAN reach the
+# Lambda service endpoint, so they delegate via CognitoAccessFunction.
+# ---------------------------------------------------------------------------
+
+def _use_remote() -> bool:
+    """True when this Lambda is inside the VPC and must delegate cognito-idp calls."""
+    return bool(os.getenv("COGNITO_ACCESS_FUNCTION", "").strip())
+
+
+def _invoke_remote(action: str, **kwargs) -> Dict[str, Any]:
+    """Invoke CognitoAccessFunction and return its response, or raise PlanError."""
+    import boto3
+    fn = os.environ["COGNITO_ACCESS_FUNCTION"]
+    payload = json.dumps({"action": action, **kwargs}).encode()
+    resp = boto3.client("lambda").invoke(FunctionName=fn, Payload=payload)
+    result = json.loads(resp["Payload"].read())
+    if resp.get("FunctionError"):
+        # Lambda serialised an exception; surface it as PlanError with the right status.
+        msg = result.get("errorMessage", "CognitoAccessFunction error")
+        # PlanError stores status in its args; default to 502 for unexpected errors.
+        status = result.get("errorType", "").endswith("PlanError") and 400 or 502
+        raise PlanError(msg, status)
+    return result
+
+
 def _username_for_email(client, pool: str, email: str) -> Optional[str]:
     """Google users have usernames like Google_1234…; find the user by e-mail."""
     resp = client.list_users(UserPoolId=pool, Filter=f'email = "{email}"', Limit=2)
@@ -62,6 +89,8 @@ def _username_for_email(client, pool: str, email: str) -> Optional[str]:
 
 def set_plan(email: str, plan: str, actor: str) -> Dict[str, Any]:
     """plan = "premium" | "free". The user must have signed in once (so Cognito knows them)."""
+    if _use_remote():
+        return _invoke_remote("set_plan", email=email, plan=plan, actor=actor)
     email = (email or "").strip().lower()
     if not EMAIL_RE.match(email):
         raise PlanError("Invalid e-mail address")
@@ -81,6 +110,8 @@ def set_plan(email: str, plan: str, actor: str) -> Dict[str, Any]:
 
 
 def list_premium(limit: int = 60) -> Dict[str, Any]:
+    if _use_remote():
+        return _invoke_remote("list_premium", limit=limit)
     client, pool = _client(), _pool()
     resp = client.list_users_in_group(UserPoolId=pool, GroupName=access.premium_group(), Limit=min(limit, 60))
     users = []

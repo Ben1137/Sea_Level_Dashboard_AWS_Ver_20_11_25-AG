@@ -544,6 +544,7 @@ Resources:
           EXPORTS_BUCKET: !Ref ExportsBucket
           REPORTS_BUCKET: !Ref ReportsBucket
           REPORTS_JOB_FUNCTION: !Ref ReportsFunction
+          COGNITO_ACCESS_FUNCTION: !GetAtt CognitoAccessFunction.Arn
       Policies:
         - AWSSecretsManagerGetSecretValuePolicy: { SecretArn: !Ref ReaderSecret }
         - Statement:
@@ -559,6 +560,9 @@ Resources:
             - Effect: Allow          # "Generate" button → reports job (async)
               Action: [lambda:InvokeFunction]
               Resource: !GetAtt ReportsFunction.Arn
+            - Effect: Allow          # Admin plan routes: delegate cognito-idp calls (no Cognito endpoint in VPC)
+              Action: [lambda:InvokeFunction]
+              Resource: !GetAtt CognitoAccessFunction.Arn
       Events:
         Proxy:
           Type: Api
@@ -614,6 +618,26 @@ Resources:
         MarinersForecast:
           Type: Api
           Properties: { RestApiId: !Ref Api, Path: /api/mariners-forecast, Method: GET }
+
+  CognitoAccessFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Description: Cognito user-pool operations (set_plan, list_premium). Outside the VPC — no Cognito VPC endpoint needed. Invoked by VPC-bound Lambdas via the central Lambda endpoint.
+      PackageType: Image
+      ImageUri: !Ref ImageUri
+      ImageConfig: { Command: [lambdas.cognito_access_api.main.handler] }
+      MemorySize: 256
+      Timeout: 15
+      ReservedConcurrentExecutions: 5
+      Environment:
+        Variables:
+          COGNITO_USER_POOL_ID: !Ref UserPool
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [cognito-idp:ListUsers, cognito-idp:ListUsersInGroup,
+                       cognito-idp:AdminAddUserToGroup, cognito-idp:AdminRemoveUserFromGroup]
+              Resource: !GetAtt UserPool.Arn
 
   BillingFunction:
     Type: AWS::Serverless::Function
