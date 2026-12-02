@@ -9,6 +9,18 @@ Description: >
   Accounts: dev = M-Mapi-Miflas-Dev (341221860510), stg = M-Mapi-Miflas-Stage (979237820419),
   prod = M-Mapi-Miflas-Prod (758645618861).
 
+# ---------------------------------------------------------------------------
+# NOTE: NOT used for the M-Mapi-Miflas accounts (dev / stg / prod).
+#
+# In those accounts the VPC, private subnets, Transit Gateway attachment and
+# central-endpoint DNS are provisioned by the network team's central script
+# (run by Ori).  Deploy this template ONLY if the network team has NOT already
+# created a VPC for your account.
+#
+# Because the central endpoints are already present in the Miflas accounts,
+# set CREATE_VPC_ENDPOINTS=false in infra/template.yaml (Landing Zone default).
+# ---------------------------------------------------------------------------
+
 Parameters:
   Env:
     Type: String

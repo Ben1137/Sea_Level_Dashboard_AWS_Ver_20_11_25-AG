@@ -30,7 +30,16 @@ is done in prod only.** In prod, the calibration layer is the system of record f
 | private-subnet-a (AZ 1) | 10.26.24.0/25 | 10.26.25.0/25 | 10.26.26.0/25 |
 | private-subnet-b (AZ 2) | 10.26.24.128/25 | 10.26.25.128/25 | 10.26.26.128/25 |
 
-Final allocation confirmed by the MAPI network team on 01.12.2026. One AWS account per environment (M-Mapi-Miflas-Dev/Stage/Prod). We create the VPCs with infra/network.yaml; the network team attaches them to the office VPN.
+Final allocation confirmed by the MAPI network team on 01.12.2026. One AWS account per environment (M-Mapi-Miflas-Dev/Stage/Prod).
+
+> **Network provisioning**: The VPCs, private subnets, Transit Gateway attachment and central-endpoint DNS
+> are **created by the network team's central script** (run by Ori) — not by `infra/network.yaml`.
+> `infra/network.yaml` is kept for reference and for accounts where the network team has not yet
+> provisioned a VPC, but it is **not used** in the M-Mapi-Miflas accounts.
+> Set `CREATE_VPC_ENDPOINTS=false` in the Landing Zone — the Landing Zone provides central interface
+> endpoints (exact list pending confirmation from the network team).
+> S3 gateway endpoints are per-VPC and cannot be central — confirm with the network team whether their
+> script creates one; otherwise S3 access goes through a central S3 interface endpoint or the egress proxy.
 
 The sheet has **private subnets only (no NAT)**. The stack handles that this way:
 - `CREATE_VPC_ENDPOINTS=true` + `PRIVATE_ROUTE_TABLE_IDS` adds VPC endpoints for S3 (gateway), Secrets Manager,
