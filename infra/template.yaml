@@ -145,6 +145,7 @@ Globals:
         PREMIUM_GROUP: premium      # paying users (shared/access.py); free = everyone else signed in
         FORECAST_MAX_HOURS: !Ref ForecastMaxHours
         CALIBRATION_STATIONS: Acre,Ashdod,Ashkelon,Eilat,Haifa,Yafo
+        ENABLE_DOCS: 'true'         # public API reference at /api/docs (customers use it)
 
 Resources:
   # ---------------------------------------------------------------------------
@@ -587,6 +588,22 @@ Resources:
           Properties:
             RestApiId: !Ref Api
             Path: /api/mariners-mapframe
+            Method: GET
+            Auth:
+              Authorizer: NONE
+        ApiDocs:                 # Swagger UI page - public, like the on-prem server
+          Type: Api
+          Properties:
+            RestApiId: !Ref Api
+            Path: /api/docs
+            Method: GET
+            Auth:
+              Authorizer: NONE
+        OpenApiSpec:             # the JSON the docs page loads
+          Type: Api
+          Properties:
+            RestApiId: !Ref Api
+            Path: /api/openapi.json
             Method: GET
             Auth:
               Authorizer: NONE

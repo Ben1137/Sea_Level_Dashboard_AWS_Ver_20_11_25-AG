@@ -23,7 +23,8 @@ from typing import Any, Dict, Optional
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.openapi.docs import get_swagger_ui_html
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 
 BACKEND_ROOT = Path(__file__).resolve().parent
 if str(BACKEND_ROOT) not in sys.path:
@@ -86,7 +87,7 @@ except Exception as exc:  # pragma: no cover
 app = FastAPI(
     title="Sea Level Dashboard API",
     version="3.0.0",
-    docs_url="/api/docs" if ENABLE_DOCS else None,
+    docs_url=None,  # served by swagger_docs() below, scaled like the dashboard
     redoc_url=None,
     openapi_url="/api/openapi.json" if ENABLE_DOCS else None,
 )
@@ -184,6 +185,31 @@ from shared import access  # noqa: E402  (plans: free / premium / admin)
 
 PRIVATE_SHORT = "private, no-cache"   # data can change (sync every minute, calibration); always revalidate
 PRIVATE_LONG = "private, max-age=600"
+
+# ---------------------------------------------------------------------------
+# API docs page (Swagger UI) — customers read the API reference here, keep it on (ENABLE_DOCS=true)
+# ---------------------------------------------------------------------------
+# Same default page scale as the dashboard (frontend/src/utils/uiScale.js): at 100% browser zoom the page
+# is too big on a normal desktop, so wide windows get CSS zoom DOCS_UI_SCALE (default 0.67), medium ones 0.8.
+try:
+    _DOCS_SCALE = float(os.getenv("DOCS_UI_SCALE", "0.67"))
+except ValueError:
+    _DOCS_SCALE = 0.67
+_DOCS_SCALE = min(max(_DOCS_SCALE, 0.4), 1.5)
+_DOCS_SCALE_CSS = (
+    "<style>"
+    f"@media (min-width:1200px){{html{{zoom:{max(_DOCS_SCALE, 0.8)}}}}}"
+    f"@media (min-width:1600px){{html{{zoom:{_DOCS_SCALE}}}}}"
+    "</style>"
+)
+
+if ENABLE_DOCS:
+    @app.get("/api/docs", include_in_schema=False)
+    def swagger_docs() -> HTMLResponse:
+        page = get_swagger_ui_html(openapi_url=app.openapi_url, title=f"{app.title} - Docs")
+        html = page.body.decode("utf-8").replace("</head>", _DOCS_SCALE_CSS + "</head>", 1)
+        return HTMLResponse(html)
+
 
 # ---------------------------------------------------------------------------
 # Public routes
