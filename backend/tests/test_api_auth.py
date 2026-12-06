@@ -316,3 +316,25 @@ def test_on_prem_plan_default_is_live(monkeypatch):
     monkeypatch.setenv("ANON_TIER", "free")
     assert local_identity("10.0.0.7", {}).tier == "free"
     monkeypatch.setenv("AUTH_MODE", "cognito")
+
+
+def test_sea_level_israel_needs_sign_in_and_admin_edits_need_admin(client, keys, database):
+    assert client.get("/api/sea-level-israel").status_code == 401
+    res = client.get("/api/sea-level-israel", headers=H(token(keys)))
+    assert res.status_code == 200
+    body = res.json()
+    assert body["series"]["mediterranean"][0] == {**body["series"]["mediterranean"][0], "year": 1958, "value": 0.055}
+    edit = {"action": "set", "sea": "red_sea", "year": 2022, "value": 0.30}
+    assert client.post("/api/calibration/annual-sea-level", json=edit).status_code == 401
+    assert client.post("/api/calibration/annual-sea-level", json=edit, headers=H(token(keys))).status_code == 403
+    admin = H(token(keys, email="benp@mapi.gov.il"))
+    assert client.post("/api/calibration/annual-sea-level", content="x", headers=admin).status_code == 415
+    ok = client.post("/api/calibration/annual-sea-level", json=edit, headers=admin)
+    assert ok.status_code == 200 and ok.json()["result"]["value"] == 0.30
+    row = next(r for r in ok.json()["series"]["series"]["red_sea"] if r["year"] == 2022)
+    assert row["status"] == "official" and row["updated_by"] == "benp@mapi.gov.il"
+    bad = client.post("/api/calibration/annual-sea-level", json={**edit, "value": 9}, headers=admin)
+    assert bad.status_code == 400
+    gone = client.post("/api/calibration/annual-sea-level", json={"action": "delete", "sea": "red_sea", "year": 2022},
+                       headers=admin)
+    assert gone.status_code == 200

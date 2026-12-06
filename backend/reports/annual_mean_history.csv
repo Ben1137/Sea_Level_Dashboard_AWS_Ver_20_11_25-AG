@@ -3,6 +3,8 @@
 # Official published values: the yearly report uses a year from this file when present and computes
 # only missing years (mean of the Mediterranean stations, see docs/reports/WEBSITE_REPORTS.md).
 # RedSea_m: Red Sea (Eilat) annual mean where available — kept for reference, not charted.
+# Since 06.12.2026 the published values live in the database table "Annual_Sea_Level" (migration 005,
+# "Sea Level in Israel" tab, editable by admins). This file is only the fallback when that table is missing.
 Year,Mean_m,RedSea_m
 1958,0.055,
 1959,0.039,

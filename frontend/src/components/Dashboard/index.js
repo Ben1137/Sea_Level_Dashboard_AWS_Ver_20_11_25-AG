@@ -28,6 +28,7 @@ import StatsCard from '../StatsCard';
 // Lazy load heavy components
 const SeaForecastView = lazy(() => import('../SeaForecastView'));
 const MarinersForecastView = lazy(() => import('../MarinersForecastView'));
+const SeaLevelIsraelView = lazy(() => import('../SeaLevelIsrael/SeaLevelIsraelView'));
 
 // Utils
 import apiService from '../../services/apiService';
@@ -1491,6 +1492,15 @@ function Dashboard() {
                           </div>
                         )}
                       </div>
+                    </Tab>
+
+                    {/* Sea level in Israel — annual means vs the national geodetic zero (everyone; admins edit) */}
+                    <Tab eventKey="israel" title={t('tabs.israel')}>
+                      {activeTab === 'israel' && (
+                        <Suspense fallback={<div className="text-center p-5"><Spinner animation="border" variant="primary" /></div>}>
+                          <SeaLevelIsraelView />
+                        </Suspense>
+                      )}
                     </Tab>
 
                     {/* Website reports — admin only (the API also refuses everyone else) */}

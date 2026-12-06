@@ -343,8 +343,71 @@ def monthly_report(engine, year: int, month: int, stations: Optional[List[str]] 
     return rep
 
 
-def read_history(path: Optional[Path] = None) -> Dict[int, float]:
-    """Annual means from before the database (Year,Mean_m). Lines starting with # are ignored."""
+def accumulate(daily_rows):
+    """
+    Rows of _daily() → (per_day, monthly):
+      per_day[date][station] = (mean, min, max)
+      monthly[month][station] = {"sum", "n", "days", "mean"}   (mean of every sample in the month)
+    """
+    per_day: Dict[date, Dict[str, tuple]] = {}
+    monthly: Dict[int, Dict[str, dict]] = {m: {} for m in range(1, 13)}
+    for st, d, mean, lo, hi, total, n in daily_rows:
+        per_day.setdefault(d, {})[st] = (float(mean), float(lo), float(hi))
+        acc = monthly[d.month].setdefault(st, {"sum": 0.0, "n": 0, "days": 0})
+        acc["sum"] += float(total)
+        acc["n"] += int(n)
+        acc["days"] += 1
+    for mo in monthly.values():
+        for acc in mo.values():
+            acc["mean"] = acc["sum"] / acc["n"]
+    return per_day, monthly
+
+
+def compute_annual_means(engine, year: int, reference: Optional[List[str]] = None,
+                         red_sea_station: str = "Eilat", want=("mediterranean", "red_sea")) -> Dict[str, dict]:
+    """
+    Annual means of one year from the validated series, the same way as the yearly report:
+      mediterranean: network mean of the Mediterranean stations that pass check_stations()
+      red_sea:       Eilat alone (≥ 11 months with ≥ 15 days of data)
+    Returns {"mediterranean": {"value", "stations", "notes"}, "red_sea": {...}} — value None if not enough data.
+    """
+    reference = reference or REFERENCE_STATIONS
+    stations = (list(reference) if "mediterranean" in want else []) + ([red_sea_station] if "red_sea" in want else [])
+    _, monthly = accumulate(_daily(engine, stations, datetime(year, 1, 1), datetime(year + 1, 1, 1)))
+    out: Dict[str, dict] = {}
+    if "mediterranean" in want:
+        included, notes = check_stations(monthly, reference)
+        value = network_annual_mean(monthly, included) if included else None
+        if value is None:
+            notes = notes + [f"{year}: fewer than {MIN_MONTHS_PER_YEAR} months with a valid monthly mean "
+                             f"(≥ {MIN_DAYS_PER_MONTH} days) at {', '.join(included) or 'any station'}"]
+        out["mediterranean"] = {"value": value, "stations": included, "notes": notes}
+    if "red_sea" in want:
+        value = annual_mean(monthly, red_sea_station)
+        months = sum(1 for m in range(1, 13) if _valid_month_mean(monthly, m, red_sea_station) is not None)
+        out["red_sea"] = {"value": value, "stations": [red_sea_station] if value is not None else [],
+                          "notes": [] if value is not None else
+                          [f"{year}: {red_sea_station} has {months} months with ≥ {MIN_DAYS_PER_MONTH} days of data "
+                           f"(needs {MIN_MONTHS_PER_YEAR})"]}
+    return out
+
+
+def read_history(path: Optional[Path] = None, engine=None) -> Dict[int, float]:
+    """
+    Published annual means of the Mediterranean (year → metres).
+
+    Prefers the database table "Annual_Sea_Level" (migration 005 — what the "מפלס הים בישראל" tab shows and admins
+    edit); falls back to the history file (Year,Mean_m; lines starting with # are ignored) when the table is
+    missing or empty.
+    """
+    if engine is not None and path is None and not os.getenv("REPORTS_HISTORY_CSV"):
+        try:
+            from shared.annual_sea_level import published_values
+            values = published_values(engine, "mediterranean")
+            if values:
+                return values
+        except Exception as exc:   # table not migrated yet → file
+            logger.info("Annual_Sea_Level unavailable (%s) — using %s", exc, HISTORY_CSV.name)
     p = Path(os.getenv("REPORTS_HISTORY_CSV", "") or path or HISTORY_CSV)
     out: Dict[int, float] = {}
     if not p.exists():
@@ -445,19 +508,7 @@ def yearly_report(engine, year: int, history: Optional[Dict[int, float]] = None,
     start, end = datetime(year, 1, 1), datetime(year + 1, 1, 1)
     rep = Report("yearly", str(year))
     root = "שנתי"
-    daily = _daily(engine, STATIONS, start, end)
-
-    per_day: Dict[date, Dict[str, tuple]] = {}
-    monthly: Dict[int, Dict[str, dict]] = {m: {} for m in range(1, 13)}
-    for st, d, mean, lo, hi, total, n in daily:
-        per_day.setdefault(d, {})[st] = (float(mean), float(lo), float(hi))
-        acc = monthly[d.month].setdefault(st, {"sum": 0.0, "n": 0, "days": 0})
-        acc["sum"] += float(total)
-        acc["n"] += int(n)
-        acc["days"] += 1
-    for mo in monthly.values():
-        for acc in mo.values():
-            acc["mean"] = acc["sum"] / acc["n"]
+    per_day, monthly = accumulate(_daily(engine, STATIONS, start, end))
     days = sorted(per_day)
 
     # <Station><YY>.xlsx — one row per day on which any station reported
@@ -481,9 +532,10 @@ def yearly_report(engine, year: int, history: Optional[Dict[int, float]] = None,
         ([st, year, m, monthly[m][st]["mean"] if st in monthly[m] else None]
          for st in sorted(STATIONS) for m in range(1, 13)), MISSING_MONTHLY)
 
-    # Long-term chart: the history file (official values) + this year's Mediterranean mean if not in it yet
+    # Long-term chart: the published annual means ("Annual_Sea_Level", else the history file) + this year's
+    # Mediterranean mean if not in it yet
     reference = reference or REFERENCE_STATIONS
-    series = {y: v for y, v in (history if history is not None else read_history()).items() if y <= year}
+    series = {y: v for y, v in (history if history is not None else read_history(engine=engine)).items() if y <= year}
     included, checks = check_stations(monthly, reference)
     rep.notes.extend(checks)
     computed = network_annual_mean(monthly, included) if included else None
@@ -492,19 +544,19 @@ def yearly_report(engine, year: int, history: Optional[Dict[int, float]] = None,
         rep.notes.append(f"Annual mean {year} not computed: fewer than {MIN_MONTHS_PER_YEAR} months with a valid "
                          f"monthly mean (≥ {MIN_DAYS_PER_MONTH} days) at {label}")
     elif year in series:
-        rep.notes.append(f"Annual mean {year}: {series[year]:.3f} m from the history file (official); "
+        rep.notes.append(f"Annual mean {year}: {series[year]:.3f} m published (Sea Level in Israel tab); "
                          f"computed from the data: {computed:.3f} m ({label})")
     else:
         series[year] = round(computed, 3)
-        rep.notes.append(f"Annual mean {year}: {series[year]:.3f} m computed ({label}) — add it to "
-                         f"backend/reports/annual_mean_history.csv once it is final")
+        rep.notes.append(f"Annual mean {year}: {series[year]:.3f} m computed ({label}) — approve it in the "
+                         f"Sea Level in Israel tab once it is final")
     if series:
         first = min(series)
         rep.files[f"{root}/מפלס הים התיכון בישראל {first}-{year}.png"] = _plot_long_term(
             series, f"{first}-{year}", ", ".join(HEBREW_NAMES.get(st, st) for st in (included or reference)))
         if len(series) == 1:
-            rep.notes.append("Long-term chart has only this year — add past annual means to "
-                             "backend/reports/annual_mean_history.csv")
+            rep.notes.append("Long-term chart has only this year — add past annual means in the "
+                             "Sea Level in Israel tab (or backend/reports/annual_mean_history.csv)")
     return rep
 
 
