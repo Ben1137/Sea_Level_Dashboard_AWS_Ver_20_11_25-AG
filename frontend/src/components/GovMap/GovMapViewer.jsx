@@ -18,6 +18,8 @@ import {
   debounce
 } from '../../utils/govmapHelpers';
 import { QUERY_KEYS, CACHE_TIMES } from '../../utils/queryClientSetup';
+import GovMapLayersPanel from './GovMapLayersPanel';
+import { MARINE_LAYER_IDS, loadVisibleMarineLayers, saveVisibleMarineLayers } from './marineLayers';
 import './GovMapViewer.css';
 
 // GovMap configuration matching the developer's pattern from mapframe.html
@@ -28,10 +30,26 @@ const GOVMAP_CONFIG = {
   identifyOnClick: true,       // Enable click identification
   isEmbeddedToggle: false,     // Not in iframe mode
   background: 0,               // Background type (NOT 'basemap')
-  layersMode: 2,               // Layer display mode
+  // GovMap's own layers panel is hidden (4 = Hidden) and only our marine layers may load
+  // (`layers` → ?laym=…), so users can switch these layers on/off from our panel but
+  // cannot add any other GovMap catalog layer. 1=LayersOnly 2=LayersAndLegend 3=LegendOnly 4=Hidden
+  layersMode: 4,
+  layers: MARINE_LAYER_IDS,
   zoomButtons: false,          // Hide default zoom buttons
   center: { x: 176505, y: 662250 }  // Center on Israel
 };
+
+// Switch on the chosen catalog layers and off the rest of our marine set,
+// leaving any layer the user opened from GovMap's own UI alone.
+function applyVisibleLayers(ids) {
+  if (!window.govmap || typeof window.govmap.setVisibleLayers !== 'function') return;
+  try {
+    const off = MARINE_LAYER_IDS.filter((id) => !ids.includes(id));
+    window.govmap.setVisibleLayers(ids, off);
+  } catch (error) {
+    console.warn('GovMap setVisibleLayers failed:', error);
+  }
+}
 
 /**
  * GovMapViewer Component
@@ -60,6 +78,9 @@ const GovMapViewer = ({
   const [isMapReady, setIsMapReady] = useState(false);
   const [isMapLoaded, setIsMapLoaded] = useState(false);
   const [mapError, setMapError] = useState(null);
+  // Marine overlay layers (GovMap catalog ids) the user switched on; kept across visits
+  const [visibleLayers, setVisibleLayers] = useState(loadVisibleMarineLayers);
+  const visibleLayersRef = useRef(visibleLayers);
 
   // ============================================================================
   // DATA FETCHING WITH REACT QUERY
@@ -191,9 +212,12 @@ const GovMapViewer = ({
       // GovMap requires STRING ID, not DOM element reference
       govmapInstanceRef.current = window.govmap.createMap('govmap-container', {
         ...GOVMAP_CONFIG,
+        // Layers that start visible (all by default, or the user's saved choice) → ?lay=…
+        ...(visibleLayersRef.current.length ? { visibleLayers: visibleLayersRef.current } : {}),
         onLoad: () => {
           const onLoadTime = performance.now();
           console.log('✅ GovMap onLoad callback fired at:', onLoadTime, '(took', Math.round(onLoadTime - initStartTime), 'ms)');
+          applyVisibleLayers(visibleLayersRef.current);
         }
       });
 
@@ -217,6 +241,24 @@ const GovMapViewer = ({
       // No cleanup needed - instance persists across fullscreen toggles
     };
   }, [isMapReady]);
+
+  // ============================================================================
+  // MARINE OVERLAY LAYERS
+  // ============================================================================
+
+  const handleLayersChange = useCallback((ids) => {
+    visibleLayersRef.current = ids;
+    setVisibleLayers(ids);
+    saveVisibleMarineLayers(ids);
+    if (govmapInstanceRef.current) applyVisibleLayers(ids);
+  }, []);
+
+  // onLoad does not fire in every GovMap API version - re-apply once the map has had time to start
+  useEffect(() => {
+    if (!isMapLoaded) return undefined;
+    const timer = setTimeout(() => applyVisibleLayers(visibleLayersRef.current), 2500);
+    return () => clearTimeout(timer);
+  }, [isMapLoaded]);
 
   // ============================================================================
   // DISPLAY MARKERS
@@ -494,6 +536,9 @@ const GovMapViewer = ({
           minHeight: '500px'
         }}
       />
+      {isMapLoaded && (
+        <GovMapLayersPanel visibleLayers={visibleLayers} onChange={handleLayersChange} />
+      )}
       {!stationsData && isMapReady && !isDataLoading && (
         <div className="govmap-no-data">
           <p>No station data available for selected date</p>
