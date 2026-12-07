@@ -4,7 +4,8 @@
 Data: table "Annual_Sea_Level" (migration 005), seeded from Ben's workbook "מפלס ממוצע 1958-2024.xlsx":
   mediterranean        1958–2025 national Mediterranean mean (official, MAPI)
   red_sea              1965–2021 Eilat (official, MAPI)
-  psmsl_rlr_reference  1958–2006 PSMSL RLR annual file — a different datum, comparison only
+  psmsl_rlr_reference  1958–2006 earlier calculation of the Mediterranean annual mean by the previous sea level
+                       officer (Yafo, Ashdod, Haifa gauges), PSMSL RLR format — a different datum, comparison only
 
 Keeping it up to date
   * Years after the last stored year (up to last complete year) are computed from the validated gauge series
@@ -123,7 +124,7 @@ def live_years(stored_years: Iterable[int], today: Optional[date] = None) -> Lis
 
 
 def series(engine, include_live: bool = True, today: Optional[date] = None) -> dict:
-    """Everything the tab needs: both published series (+ live years) and the PSMSL comparison series."""
+    """Everything the tab needs: both published series (+ live years) and the earlier-calculation comparison series."""
     data = stored(engine)
     result = {"generated_at": datetime.now(timezone.utc).isoformat(), "units": "m",
               "datum": "national geodetic zero (Israel)", "series": {}, "reference": {}}
@@ -146,7 +147,8 @@ def series(engine, include_live: bool = True, today: Optional[date] = None) -> d
         result["series"][sea] = [rows[y] for y in sorted(rows)]
     ref = data.get(REFERENCE, {})
     result["reference"][REFERENCE] = {
-        "label": "PSMSL RLR annual means (metres above the PSMSL Revised Local Reference — not the geodetic zero)",
+        "label": ("Earlier calculation of the Mediterranean annual mean 1958–2006 (Yafo, Ashdod, Haifa), PSMSL RLR "
+                  "format: metres above a local reference datum, not the geodetic zero"),
         "values": [ref[y] for y in sorted(ref)],
     }
     return result

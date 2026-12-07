@@ -14,7 +14,7 @@ the on-prem beta). Admins publish and correct the values in the same tab.
 
 Under the chart: trend chips (whole record and last 30 years, mm/yr), the table of annual means (newest first,
 status badge for non-official values, tooltip with stations / notes / value computed from the gauges), CSV download,
-and an optional column with the PSMSL reference series.
+and an optional column with the earlier calculation (sheet 2).
 
 ## Data — `Annual_Sea_Level` (migration `005_annual_sea_level.sql`)
 
@@ -22,12 +22,13 @@ Seeded from Ben's workbook *מפלס ממוצע 1958-2024.xlsx* (06.12.2026):
 
 - `mediterranean` 1958–2025 — sheet 1, column *ים תיכון מפלס ממוצע מטרים* (official)
 - `red_sea` 1965–2021 — sheet 1, column *ים אדום מפלס ממוצע מטרים* (official; gaps 1971–74 and 2004 as in the workbook)
-- `psmsl_rlr_reference` 1958–2006 — sheet 2. This is a **PSMSL RLR annual file** (year; mm; attention flag; …):
-  millimetres above the PSMSL Revised Local Reference datum, **not** the geodetic zero, and −99999 = missing
-  (1992, 1995). Stored as metres (6983 → 6.983 m), read-only, shown only as a comparison column. Its year-to-year
-  correlation with the national series is only 0.34 and its 1958–2006 trend is +1.7 mm/yr against ≈0 for the national
-  series, so it is a different gauge/datum and is never merged into the published series. Which station it is should be
-  confirmed (PSMSL station page).
+- `psmsl_rlr_reference` 1958–2006 — sheet 2: an **earlier calculation of the Mediterranean annual mean** by the
+  previous sea level officer, from the gauges of the time (Yafo, Ashdod, Haifa), in the **PSMSL RLR annual format**
+  (year; mm; attention flag; …): millimetres above a local reference datum, **not** the geodetic zero, −99999 = missing
+  (1992, 1995). Stored as metres (6983 → 6.983 m), read-only, shown only as a comparison column ("earlier
+  calculation"). Its year-to-year correlation with the published series is only 0.34 and its 1958–2006 trend is
+  +1.7 mm/yr against ≈0, so the two calculations differ (stations, method, datum); it is never merged into the
+  published series.
 
 `backend/reports/annual_mean_history.csv` stays as a fallback for the yearly report when the table is missing.
 

@@ -250,7 +250,7 @@ const SeaLevelIsraelView = () => {
           <thead style={{ position: 'sticky', top: 0, zIndex: 1 }}>
             <tr>
               <th>{t('israel.year')}</th><th>{t('israel.med')} (m)</th><th>{t('israel.red')} (m)</th>
-              <th>{t('israel.diff')} (m)</th>{showRef && <th>PSMSL RLR (m)</th>}
+              <th>{t('israel.diff')} (m)</th>{showRef && <th>{t('israel.referenceColumn')}</th>}
             </tr>
           </thead>
           <tbody>

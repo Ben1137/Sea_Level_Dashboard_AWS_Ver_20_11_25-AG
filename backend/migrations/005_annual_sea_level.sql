@@ -8,8 +8,10 @@
 -- Series ("Sea"):
 --   mediterranean        national Mediterranean mean (all Mediterranean stations, Eilat excluded)
 --   red_sea              Eilat (Gulf of Eilat / Red Sea)
---   psmsl_rlr_reference  PSMSL RLR annual file (sheet 2 of "מפלס ממוצע 1958-2024.xlsx"), metres above the
---                        PSMSL Revised Local Reference datum — NOT the geodetic zero; kept for comparison only
+--   psmsl_rlr_reference  sheet 2 of "מפלס ממוצע 1958-2024.xlsx": an earlier calculation of the Mediterranean
+--                        annual mean by the previous sea level officer (Yafo, Ashdod, Haifa gauges) in the PSMSL
+--                        RLR annual format — metres above a local reference datum, NOT the geodetic zero;
+--                        kept for comparison only
 --
 -- Status: official (approved / published) · provisional (computed from the gauges, not approved yet)
 --         · reference (comparison series, never charted as Israel's sea level)
