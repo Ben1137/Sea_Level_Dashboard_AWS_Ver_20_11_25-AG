@@ -62,7 +62,7 @@ jobs:
           AURORA_MIN_ACU=${{ vars.AURORA_MIN_ACU || '0.5' }}
           AURORA_MAX_ACU=${{ vars.AURORA_MAX_ACU || '4' }}
           CUSTOM_DOMAIN=${{ vars.CUSTOM_DOMAIN }}
-          CREATE_VPC_ENDPOINTS=${{ vars.CREATE_VPC_ENDPOINTS || 'false' }}
+          CREATE_VPC_ENDPOINTS=${{ vars.CREATE_VPC_ENDPOINTS || 'true' }}
           PRIVATE_ROUTE_TABLE_IDS=${{ vars.PRIVATE_ROUTE_TABLE_IDS }}
           ACM_CERTIFICATE_ARN=${{ vars.ACM_CERTIFICATE_ARN }}
           SYNC_ENABLED=${{ vars.SYNC_ENABLED || 'true' }}

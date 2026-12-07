@@ -37,26 +37,33 @@ def get_latest_station_data(end_date=None):
         ]
     
     try:
-        # Get latest data for each station up to end_date
-        sql_query = '''
-            SELECT DISTINCT ON (l."Station") 
-                l."Station",
-                l."X", l."Y", l."Longitude", l."Latitude",
-                CAST(m."Tab_Value_mDepthC1" AS FLOAT) as latest_value,
-                CAST(m."Tab_Value_monT2m" AS FLOAT) as temperature,
-                m."Tab_DateTime" as last_update
-            FROM "Locations" l
-            JOIN "Monitors_effective" m ON l."Tab_TabularTag" = m."Tab_TabularTag"
-            WHERE m."Tab_DateTime" IS NOT NULL
-              AND m."Tab_Value_mDepthC1" IS NOT NULL
-        '''
-        
+        # Latest sample per station up to end_date. One backward index probe per station
+        # (LATERAL ... LIMIT 1 on ("Tab_TabularTag", "Tab_DateTime")) instead of sorting the whole
+        # table with DISTINCT ON - that took ~20 s on the on-prem server.
+        end_filter = ''
         params = {}
         if end_date:
-            sql_query += ' AND m."Tab_DateTime" <= :end_date'
+            end_filter = ' AND m."Tab_DateTime" <= :end_date'
             params['end_date'] = end_date + ' 23:59:59'
-            
-        sql_query += ' ORDER BY l."Station", m."Tab_DateTime" DESC'
+        sql_query = f'''
+            SELECT DISTINCT ON (l."Station")
+                l."Station",
+                l."X", l."Y", l."Longitude", l."Latitude",
+                x.latest_value, x.temperature, x.last_update
+            FROM "Locations" l
+            CROSS JOIN LATERAL (
+                SELECT CAST(m."Tab_Value_mDepthC1" AS FLOAT) AS latest_value,
+                       CAST(m."Tab_Value_monT2m" AS FLOAT) AS temperature,
+                       m."Tab_DateTime" AS last_update
+                FROM "Monitors_effective" m
+                WHERE m."Tab_TabularTag" = l."Tab_TabularTag"
+                  AND m."Tab_DateTime" IS NOT NULL
+                  AND m."Tab_Value_mDepthC1" IS NOT NULL{end_filter}
+                ORDER BY m."Tab_DateTime" DESC
+                LIMIT 1
+            ) x
+            ORDER BY l."Station", x.last_update DESC
+        '''
         
         with engine.connect() as connection:
             result = connection.execute(text(sql_query), params)

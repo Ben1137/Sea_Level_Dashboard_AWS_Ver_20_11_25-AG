@@ -50,7 +50,8 @@ fi
 
 # CloudFront WAF ("AWS WAF - Request Filtering") must live in us-east-1.
 aws cloudformation deploy --template-file "$ROOT/infra/cloudfront-waf.yaml" --stack-name "${STACK}-cloudfront-waf" \
-  --region us-east-1 --parameter-overrides Env="$ENV" --no-fail-on-empty-changeset
+  --region us-east-1 --parameter-overrides Env="$ENV" --no-fail-on-empty-changeset \
+  --tags Project=sealevel "Env=${ENV}" Owner=mapi-geodesy ManagedBy=cloudformation
 CF_WAF_ARN="$(aws cloudformation describe-stacks --stack-name "${STACK}-cloudfront-waf" --region us-east-1 \
   --query "Stacks[0].Outputs[?OutputKey=='WebAclArn'].OutputValue" --output text)"
 
@@ -95,13 +96,19 @@ _param ExtraCallbackUrls  "${EXTRA_CALLBACK_URLS:-http://localhost:30887/auth/ca
 _param ExtraLogoutUrls    "${EXTRA_LOGOUT_URLS:-http://localhost:30887/}"
 _param CustomDomain       "${CUSTOM_DOMAIN:-}"
 _param AcmCertificateArn  "${ACM_CERTIFICATE_ARN:-}"
-_param CreateVpcEndpoints "${CREATE_VPC_ENDPOINTS:-false}"
+_param CreateVpcEndpoints "${CREATE_VPC_ENDPOINTS:-true}"
 _param PrivateRouteTableIds "${PRIVATE_ROUTE_TABLE_IDS:-}"
 _param SyncEnabled        "${SYNC_ENABLED:-true}"
+_param LogRetentionDays   "${LOG_RETENTION_DAYS:-90}"
+# prod: canary (10% for 5 min, automatic rollback on the function alarm); dev/stg: all at once
+if [ "$ENV" = "prod" ]; then _param DeploymentType "${DEPLOYMENT_TYPE:-Canary10Percent5Minutes}"; else _param DeploymentType "${DEPLOYMENT_TYPE:-AllAtOnce}"; fi
+# Cost allocation tags, propagated by CloudFormation to every resource that supports tags
+STACK_TAGS=(Project=sealevel "Env=${ENV}" Owner=mapi-geodesy ManagedBy=sam)
 
 sam deploy --template-file "$ROOT/infra/template.yaml" --stack-name "$STACK" --region "$REGION" \
   --capabilities CAPABILITY_IAM CAPABILITY_AUTO_EXPAND --no-fail-on-empty-changeset --resolve-s3 \
   --image-repository "${IMAGE%:*}" \
+  --tags "${STACK_TAGS[@]}" \
   --parameter-overrides "${SAM_OVERRIDES[@]}"
 
 out() { aws cloudformation describe-stacks --stack-name "$STACK" --region "$REGION" \

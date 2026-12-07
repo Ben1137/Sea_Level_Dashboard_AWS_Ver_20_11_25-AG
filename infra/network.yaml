@@ -17,8 +17,8 @@ Description: >
 # (run by Ori).  Deploy this template ONLY if the network team has NOT already
 # created a VPC for your account.
 #
-# Because the central endpoints are already present in the Miflas accounts,
-# set CREATE_VPC_ENDPOINTS=false in infra/template.yaml (Landing Zone default).
+# CREATE_VPC_ENDPOINTS defaults to true in infra/template.yaml (the project's own
+# Landing Zone is expected to have no central endpoints); set false only if they exist.
 # ---------------------------------------------------------------------------
 
 Parameters:
