@@ -24,6 +24,7 @@ const ru = {
     forecastPeriod: 'Горизонт прогноза', h24: '24 часа', h48: '48 часов (2 дня)', h72: '72 часа (3 дня)',
     week1: '1 неделя', weeks2: '2 недели', currentHours: 'Выбрано: {n} ч', upTo3Days: '(до 3 дней)',
     exportGraph: 'Экспорт графика', exportExcel: 'Экспорт в Excel', downloadCsv: 'Скачать CSV', rawCsv: 'Исходный CSV',
+    preparing: 'Готовим файл…', fullResolution: 'Полные поминутные данные по всем выбранным станциям',
     freePlan: 'Бесплатный тариф: данные до {date}.', upgradeLive: 'Перейти на данные в реальном времени', premiumLive: 'Премиум показывает данные в реальном времени.',
   },
   dates: {

@@ -24,6 +24,7 @@ const it = {
     forecastPeriod: 'Orizzonte di previsione', h24: '24 ore', h48: '48 ore (2 giorni)', h72: '72 ore (3 giorni)',
     week1: '1 settimana', weeks2: '2 settimane', currentHours: 'Selezionato: {n} ore', upTo3Days: '(fino a 3 giorni)',
     exportGraph: 'Esporta grafico', exportExcel: 'Esporta in Excel', downloadCsv: 'Scarica CSV', rawCsv: 'CSV grezzo',
+    preparing: 'Preparazione file…', fullResolution: 'Dati completi al minuto per tutte le stazioni selezionate',
     freePlan: 'Piano gratuito: dati fino al {date}.', upgradeLive: 'Passa ai dati in tempo reale', premiumLive: 'Premium mostra i dati in tempo reale.',
   },
   dates: {

@@ -100,6 +100,7 @@ const DashboardFilters = ({
   calibrationHook,
   selectedPoints,
   onExportRawCsv,
+  exporting = false,
 }) => {
   const [showTable, setShowTable] = useState(false);
   const { access } = useAuth();
@@ -585,9 +586,11 @@ const DashboardFilters = ({
                     size="sm"
                     className="w-100 py-1"
                     onClick={onExportData}
+                    disabled={exporting}
+                    title={t('filters.fullResolution')}
                     style={{ fontSize: '0.75rem' }}
                   >
-                    {t('filters.exportExcel')}
+                    {exporting ? t('filters.preparing') : t('filters.exportExcel')}
                   </Button>
                 </Col>
               </Row>
@@ -595,15 +598,15 @@ const DashboardFilters = ({
                 <Row className="mt-1">
                   <Col>
                     <Button variant="outline-secondary" size="sm" className="w-100 py-1"
-                            onClick={onExportCsv} style={{ fontSize: '0.75rem' }}
-                            title="Full-resolution CSV generated on the server (validated values)">
+                            onClick={onExportCsv} disabled={exporting} style={{ fontSize: '0.75rem' }}
+                            title={t('filters.fullResolution')}>
                       {t('filters.downloadCsv')}
                     </Button>
                   </Col>
                   {onExportRawCsv && calibrationHook && (
                     <Col>
                       <Button variant="outline-secondary" size="sm" className="w-100 py-1"
-                              onClick={onExportRawCsv} style={{ fontSize: '0.75rem' }}
+                              onClick={onExportRawCsv} disabled={exporting} style={{ fontSize: '0.75rem' }}
                               title="Original logger values with each sample's offset and deleted flag (admins)">
                         {t('filters.rawCsv')}
                       </Button>

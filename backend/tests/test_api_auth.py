@@ -338,3 +338,42 @@ def test_sea_level_israel_needs_sign_in_and_admin_edits_need_admin(client, keys,
     gone = client.post("/api/calibration/annual-sea-level", json={"action": "delete", "sea": "red_sea", "year": 2022},
                        headers=admin)
     assert gone.status_code == 200
+
+
+def test_export_several_stations_csv(client, keys, database):
+    p = {"station": "Haifa,Ashdod", "start_date": "2026-10-08", "end_date": "2026-10-09", "fmt": "csv"}
+    r = client.get("/api/export", params=p, headers=H(token(keys)))
+    assert r.status_code == 200, r.text
+    lines = r.content.decode("utf-8-sig").splitlines()
+    assert len(lines) == 2 * 2 * 1440 + 1                                       # both stations, every minute
+    assert {ln.split(",")[1] for ln in lines[1:]} == {"Haifa", "Ashdod"}
+
+
+def test_export_excel_one_sheet_per_station_split_at_the_row_limit(client, keys, database, monkeypatch):
+    import io
+    from openpyxl import load_workbook
+    from shared import exports
+    p = {"station": "Haifa,Ashdod", "start_date": "2026-10-08", "end_date": "2026-10-09", "fmt": "xlsx"}
+    r = client.get("/api/export", params=p, headers=H(token(keys)))
+    assert r.status_code == 200, r.text
+    assert r.headers["content-type"].startswith(exports.XLSX_MIME)
+    wb = load_workbook(io.BytesIO(r.content), read_only=True)
+    assert wb.sheetnames == ["Ashdod", "Haifa"]
+    ws = wb["Haifa"]
+    rows = list(ws.iter_rows(values_only=True))
+    assert rows[0][:2] == ("Tab_DateTime", "Station") and len(rows) == 2 * 1440 + 1
+    assert hasattr(rows[1][0], "year")                                          # a real Excel date, not text
+
+    monkeypatch.setattr(exports, "XLSX_SHEET_ROWS", 1000)
+    r = client.get("/api/export", params={**p, "station": "Haifa"}, headers=H(token(keys)))
+    names = load_workbook(io.BytesIO(r.content), read_only=True).sheetnames
+    assert names == ["Haifa", "Haifa (2)", "Haifa (3)"]
+
+
+def test_export_long_range_streams_on_prem(client, keys, database):
+    # > 400 days is allowed for the streamed on-prem download (the AWS in-memory path keeps 400)
+    p = {"station": "Haifa", "start_date": "2024-01-01", "end_date": "2026-10-09", "fmt": "csv"}
+    r = client.get("/api/export", params=p, headers=H(token(keys)))
+    assert r.status_code == 200, r.text
+    assert len(r.content.decode("utf-8-sig").splitlines()) > 2 * 1440
+    assert client.get("/api/export", params={**p, "fmt": "json"}, headers=H(token(keys))).status_code == 400

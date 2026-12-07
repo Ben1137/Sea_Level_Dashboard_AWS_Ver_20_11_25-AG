@@ -24,6 +24,7 @@ const en = {
     forecastPeriod: 'Forecast Period', h24: '24 Hours', h48: '48 Hours (2 Days)', h72: '72 Hours (3 Days)',
     week1: '1 Week', weeks2: '2 Weeks', currentHours: 'Current: {n} hours', upTo3Days: '(up to 3 days)',
     exportGraph: 'Export Graph', exportExcel: 'Export Excel', downloadCsv: 'Download CSV', rawCsv: 'Raw CSV',
+    preparing: 'Preparing file…', fullResolution: 'Full 1-minute data for every selected station',
     freePlan: 'Free plan: data up to {date}.', upgradeLive: 'Upgrade for live data', premiumLive: 'Premium shows live data.',
   },
   dates: {
