@@ -36,10 +36,11 @@ Final allocation confirmed by the MAPI network team on 01.12.2026. One AWS accou
 > are **created by the network team's central script** (run by Ori) — not by `infra/network.yaml`.
 > `infra/network.yaml` is kept for reference and for accounts where the network team has not yet
 > provisioned a VPC, but it is **not used** in the M-Mapi-Miflas accounts.
-> Set `CREATE_VPC_ENDPOINTS=false` in the Landing Zone — the Landing Zone provides central interface
-> endpoints (exact list pending confirmation from the network team).
-> S3 gateway endpoints are per-VPC and cannot be central — confirm with the network team whether their
-> script creates one; otherwise S3 access goes through a central S3 interface endpoint or the egress proxy.
+> **Update 12/2026:** the project is expected to get its **own Landing Zone** from AWS (not MAPI's), pending
+> AWS's decision. That Landing Zone has no central endpoints, so `CREATE_VPC_ENDPOINTS` now defaults to `true`
+> and the stack creates its own endpoints (S3 gateway, Secrets Manager, SNS, Lambda). Set it to `false` only
+> if central endpoints turn out to exist. Give `PRIVATE_ROUTE_TABLE_IDS` for the S3 gateway endpoint (it is
+> skipped when they are empty).
 
 The sheet has **private subnets only (no NAT)**. The stack handles that this way:
 - `CREATE_VPC_ENDPOINTS=true` + `PRIVATE_ROUTE_TABLE_IDS` adds VPC endpoints for S3 (gateway), Secrets Manager,

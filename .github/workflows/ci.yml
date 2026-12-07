@@ -34,6 +34,9 @@ jobs:
           cache-dependency-path: backend/requirements-lambda.txt
       - name: Install
         run: pip install -r requirements-lambda.txt pytest httpx flake8
+      - name: Dependency audit (report only until the known findings are fixed)
+        continue-on-error: true
+        run: pip install pip-audit && pip-audit -r requirements-lambda.txt
       - name: Lint (errors only)
         run: flake8 --select=E9,F63,F7,F82 --exclude=tests/legacy,optimizations,venv .
       - name: Test (real PostgreSQL)
