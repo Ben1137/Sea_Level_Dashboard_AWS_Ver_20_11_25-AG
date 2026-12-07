@@ -231,3 +231,19 @@ BEGIN
         REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON "Annual_Sea_Level", "Annual_Sea_Level_Audit" FROM sealevel_reader;
     END IF;
 END $$;
+
+-- On-prem server (FUJITSU) roles: "SeaLevel" = the dashboard's own login (reads + admin edits from the tab),
+-- sealevel and sl_aws_sync = read-only logins. Each grant only runs if that role exists on this server.
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'SeaLevel') THEN
+        GRANT SELECT, INSERT, UPDATE, DELETE ON "Annual_Sea_Level", "Annual_Sea_Level_Audit" TO "SeaLevel";
+        GRANT USAGE, SELECT ON SEQUENCE "Annual_Sea_Level_Audit_Id_seq" TO "SeaLevel";
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sealevel') THEN
+        GRANT SELECT ON "Annual_Sea_Level" TO sealevel;
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sl_aws_sync') THEN
+        GRANT SELECT ON "Annual_Sea_Level" TO sl_aws_sync;
+    END IF;
+END $$;
