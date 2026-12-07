@@ -408,6 +408,25 @@ def tides_route(stations: str = Query(..., max_length=200), start_date: str = Qu
     return JSONResponse(result, headers={"Cache-Control": PRIVATE_SHORT})
 
 
+@app.get("/api/sea-level-israel")
+def sea_level_israel(user: Identity = Depends(current_user)):
+    """
+    "מפלס הים בישראל" tab: annual mean sea level relative to the national geodetic zero — Mediterranean
+    (1958–) and Red Sea / Eilat (1965–), published values plus complete years computed from the gauges since
+    the last published year. Annual values only, so the same for every plan.
+    """
+    from shared import annual_sea_level
+    from shared.database import engine
+    if engine is None:
+        raise HTTPException(status_code=503, detail="Database not available")
+    try:
+        payload = annual_sea_level.series(engine)
+    except Exception:
+        logger.exception("sea-level-israel failed")
+        raise HTTPException(status_code=503, detail="Annual sea level unavailable")
+    return JSONResponse(payload, headers={"Cache-Control": "private, max-age=300"})
+
+
 @app.get("/api/stations/map")
 @app.get("/stations/map", include_in_schema=False)
 def stations_map(end_date: Optional[str] = Query(None, max_length=40), user: Identity = Depends(current_user)):
@@ -594,6 +613,38 @@ def reports_download(name: str = Query(..., max_length=60), user: Identity = Dep
     if url:
         return {"url": url, "filename": name}
     return Response(body, media_type="application/zip", headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+@app.post("/api/calibration/annual-sea-level")
+async def annual_sea_level_admin(request: Request, user: Identity = Depends(admin_user)):
+    """
+    Admin edits of the "מפלס הים בישראל" series. Under /api/calibration/ so that on AWS API Gateway sends it to
+    the calibration function (database writer role); the read-only API function cannot write.
+    Body: {"action": "set" | "approve" | "recompute" | "delete" | "history", "sea": "mediterranean" | "red_sea",
+           "year": 2026, "years": [...], "value": 0.152, "status": "official" | "provisional", "note": "..."}
+    """
+    if not CALIBRATION_ENABLED:
+        raise HTTPException(status_code=404, detail="Not found")
+    if "application/json" not in (request.headers.get("content-type") or ""):
+        raise HTTPException(status_code=415, detail="Content-Type must be application/json")
+    raw = await request.body()
+    if len(raw) > 64 * 1024:
+        raise HTTPException(status_code=413, detail="Request body too large")
+    try:
+        body = json.loads(raw.decode("utf-8") or "{}")
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        raise HTTPException(status_code=400, detail="Invalid JSON")
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=400, detail="Body must be a JSON object")
+    from starlette.concurrency import run_in_threadpool
+    from shared import annual_sea_level
+    from shared.database import engine
+    if engine is None:
+        raise HTTPException(status_code=503, detail="Database not available")
+    try:
+        return await run_in_threadpool(annual_sea_level.handle_admin, engine, body, user.email)
+    except annual_sea_level.AnnualError as exc:
+        raise HTTPException(status_code=exc.status, detail=str(exc))
 
 
 @app.post("/api/calibration/samples")
