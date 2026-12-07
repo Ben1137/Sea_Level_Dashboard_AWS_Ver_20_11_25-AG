@@ -383,6 +383,18 @@ class ApiService {
     return this.request(`/api/tides?${q}`);
   }
 
+  // --- "מפלס הים בישראל": annual means (everyone) + admin edits ---------------------------
+  getSeaLevelIsrael() {
+    return this.request('/api/sea-level-israel');
+  }
+
+  /** Admin: { action: set | approve | recompute | delete | history, sea, year, value?, status?, note? } */
+  async updateAnnualSeaLevel(body) {
+    const result = await this._post('/api/calibration/annual-sea-level', body);
+    this.clearCache();
+    return result;
+  }
+
   // --- Website reports (admin only) -----------------------------------------------------
   // Plans (admin): premium = Cognito group "premium"
   listPremiumUsers() {

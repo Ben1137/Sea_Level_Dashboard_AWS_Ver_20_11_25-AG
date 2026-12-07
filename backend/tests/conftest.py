@@ -37,4 +37,5 @@ def database():
     _psql(TEST_DB_URI, BACKEND / "tests" / "fixtures" / "schema.sql")
     _psql(TEST_DB_URI, BACKEND / "migrations" / "add_calibration_offset.sql")
     _psql(TEST_DB_URI, BACKEND / "migrations" / "003_calibration_layer.sql")
+    _psql(TEST_DB_URI, BACKEND / "migrations" / "005_annual_sea_level.sql")
     return TEST_DB_URI

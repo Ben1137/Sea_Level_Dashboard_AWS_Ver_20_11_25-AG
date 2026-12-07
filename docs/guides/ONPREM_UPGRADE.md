@@ -105,6 +105,11 @@ pgAdmin → your database → *Query Tool* → open `%APP%\backend\migrations\00
 It creates `Calibration_Offsets`, `Calibration_Audit`, `Calibration_Audit_Rows` and the view
 `Monitors_effective`. `Monitors_info2` is not changed, and the sync keeps writing to it as before.
 
+Then run `%APP%\backend\migrations\005_annual_sea_level.sql` the same way (also safe to repeat). It creates
+`Annual_Sea_Level` + `Annual_Sea_Level_Audit` for the *Sea Level in Israel* tab and fills them with the annual means
+from Ben's workbook (Mediterranean 1958–2025, Red Sea 1965–2021, PSMSL reference 1958–2006). Re-running never
+overwrites a value changed in the tab. See `docs/reports/SEA_LEVEL_ISRAEL_TAB.md`.
+
 ### B5. Switch the dashboard to the new folder
 
 1. Task Scheduler → *Sea Level Da…* (**At system startup**, `backend\start_server.bat`) → right-click
