@@ -17,9 +17,9 @@ The GitHub Actions **Deploy** workflow runs the same script through OIDC (no sto
 
 | Item | Why |
 |---|---|
-| Account access in **il-central-1** — deploy `infra/github-deploy-role.yaml` (GitHub OIDC role) | Deploy |
-| A **VPC** with **≥2 private subnets** that have a **NAT route** | Lambdas call Secrets Manager, S3 and IMS (forecasts/warnings) |
-| A **route from those subnets to the on-prem PostgreSQL** (Site-to-Site VPN / Direct Connect) and a firewall rule allowing TCP 5432 | 1-minute sync |
+| Account access in **il-central-1** — deploy `infra/github-deploy-role.yaml` (GitHub OIDC role; accepts both legacy and ID-based sub claims) | Deploy |
+| **VPC + private subnets + TGW attachment + central endpoint DNS** — created by the **network team's central script** (Ori). Do **not** deploy `infra/network.yaml` in the M-Mapi-Miflas accounts; it is only for accounts where the network team has not already provisioned a VPC. Set `CREATE_VPC_ENDPOINTS=false` in the Landing Zone — the Landing Zone provides central interface endpoints (exact list pending confirmation from the network team). S3 gateway endpoints are per-VPC and cannot be central — confirm with the network team whether their script creates one; otherwise S3 access goes through a central S3 interface endpoint or the egress proxy. | Lambdas reach AWS services and Aurora without internet egress |
+| A **route from those subnets to the on-prem PostgreSQL** (Transit Gateway / VPN) and a firewall rule allowing TCP on the DB port | 1-minute sync |
 | Lambda **concurrency quota ≥ 100** in the account | Reserved concurrency (API 20, math 10, calibration 2, sync 1) |
 
 ## 1. One-time prerequisites

@@ -31,6 +31,7 @@ jobs:
         with:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
           aws-region: il-central-1
+          role-duration-seconds: 7200
       - uses: aws-actions/setup-sam@v2
         with:
           use-installer: true

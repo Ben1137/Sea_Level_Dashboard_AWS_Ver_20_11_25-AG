@@ -54,23 +54,55 @@ aws cloudformation deploy --template-file "$ROOT/infra/cloudfront-waf.yaml" --st
 CF_WAF_ARN="$(aws cloudformation describe-stacks --stack-name "${STACK}-cloudfront-waf" --region us-east-1 \
   --query "Stacks[0].Outputs[?OutputKey=='WebAclArn'].OutputValue" --output text)"
 
+# Build --parameter-overrides as a bash array.
+# Each element is Key="value" — SAM CLI's parser splits on spaces within each
+# argument, so quoting the value side prevents "rate(5 minutes)" from becoming
+# two tokens. Empty values are omitted so the template default applies instead
+# of SAM receiving "Key=" which it rejects as malformed.
+SAM_OVERRIDES=()
+_param() {
+  local key="$1" val="$2"
+  if [ -z "$val" ]; then
+    echo "  (using template default for ${key})" >&2
+  else
+    SAM_OVERRIDES+=("${key}=\"${val}\"")
+  fi
+}
+
+SAM_OVERRIDES+=("Env=\"${ENV}\"")
+SAM_OVERRIDES+=("ImageUri=\"${IMAGE}\"")
+_param VpcId              "${VPC_ID}"
+_param PrivateSubnetIds   "${PRIVATE_SUBNET_IDS}"
+_param OnPremCidr         "${ONPREM_CIDR}"
+_param OnPremDbPort       "${ONPREM_DB_PORT:-5432}"
+_param OnPremSecretArn    "${ONPREM_SECRET_ARN}"
+_param GoogleClientId     "${GOOGLE_CLIENT_ID}"
+_param GoogleClientSecretName "${GOOGLE_CLIENT_SECRET_NAME}"
+_param CognitoDomainPrefix    "${COGNITO_DOMAIN_PREFIX}"
+_param AdminEmails        "${ADMIN_EMAILS}"
+_param AllowedUsers       "${ALLOWED_USERS:-}"
+_param SignUpMode         "${SIGNUP_MODE:-open}"
+_param ForecastMaxHours   "${FORECAST_MAX_HOURS:-72}"
+_param BillingSecretArn   "${BILLING_SECRET_ARN:-}"
+_param AlarmEmail         "${ALARM_EMAIL}"
+SAM_OVERRIDES+=("OriginVerifyToken=\"${ORIGIN_TOKEN}\"")
+SAM_OVERRIDES+=("CloudFrontWebAclArn=\"${CF_WAF_ARN}\"")
+_param SyncSchedule       "${SYNC_SCHEDULE:-rate(1 minute)}"
+_param SyncStartDate      "${SYNC_START_DATE:-2020-01-01}"
+_param AuroraMinACU       "${AURORA_MIN_ACU:-}"
+_param AuroraMaxACU       "${AURORA_MAX_ACU:-4}"
+_param ExtraCallbackUrls  "${EXTRA_CALLBACK_URLS:-http://localhost:30887/auth/callback}"
+_param ExtraLogoutUrls    "${EXTRA_LOGOUT_URLS:-http://localhost:30887/}"
+_param CustomDomain       "${CUSTOM_DOMAIN:-}"
+_param AcmCertificateArn  "${ACM_CERTIFICATE_ARN:-}"
+_param CreateVpcEndpoints "${CREATE_VPC_ENDPOINTS:-false}"
+_param PrivateRouteTableIds "${PRIVATE_ROUTE_TABLE_IDS:-}"
+_param SyncEnabled        "${SYNC_ENABLED:-true}"
+
 sam deploy --template-file "$ROOT/infra/template.yaml" --stack-name "$STACK" --region "$REGION" \
   --capabilities CAPABILITY_IAM CAPABILITY_AUTO_EXPAND --no-fail-on-empty-changeset --resolve-s3 \
-  --parameter-overrides \
-    Env="$ENV" ImageUri="$IMAGE" VpcId="$VPC_ID" PrivateSubnetIds="$PRIVATE_SUBNET_IDS" \
-    OnPremCidr="$ONPREM_CIDR" OnPremDbPort="${ONPREM_DB_PORT:-5432}" OnPremSecretArn="$ONPREM_SECRET_ARN" \
-    GoogleClientId="$GOOGLE_CLIENT_ID" GoogleClientSecretName="$GOOGLE_CLIENT_SECRET_NAME" \
-    CognitoDomainPrefix="$COGNITO_DOMAIN_PREFIX" AdminEmails="$ADMIN_EMAILS" AllowedUsers="$ALLOWED_USERS" \
-    SignUpMode="${SIGNUP_MODE:-open}" ForecastMaxHours="${FORECAST_MAX_HOURS:-72}" \
-    BillingSecretArn="${BILLING_SECRET_ARN:-}" \
-    AlarmEmail="$ALARM_EMAIL" OriginVerifyToken="$ORIGIN_TOKEN" CloudFrontWebAclArn="$CF_WAF_ARN" \
-    SyncSchedule="${SYNC_SCHEDULE:-rate(1 minute)}" SyncStartDate="${SYNC_START_DATE:-2020-01-01}" \
-    AuroraMinACU="${AURORA_MIN_ACU:-0.5}" AuroraMaxACU="${AURORA_MAX_ACU:-4}" \
-    ExtraCallbackUrls="${EXTRA_CALLBACK_URLS:-http://localhost:30887/auth/callback}" \
-    ExtraLogoutUrls="${EXTRA_LOGOUT_URLS:-http://localhost:30887/}" \
-    CustomDomain="${CUSTOM_DOMAIN:-}" AcmCertificateArn="${ACM_CERTIFICATE_ARN:-}" \
-    CreateVpcEndpoints="${CREATE_VPC_ENDPOINTS:-false}" PrivateRouteTableIds="${PRIVATE_ROUTE_TABLE_IDS:-}" \
-    SyncEnabled="${SYNC_ENABLED:-true}"
+  --image-repository "${IMAGE%:*}" \
+  --parameter-overrides "${SAM_OVERRIDES[@]}"
 
 out() { aws cloudformation describe-stacks --stack-name "$STACK" --region "$REGION" \
           --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text; }
