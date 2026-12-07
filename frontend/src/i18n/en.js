@@ -41,7 +41,12 @@ const en = {
     temperature: 'Temperature (°C)', anomaly: 'Anomaly', trendline: 'Trendline', analysis: 'Analysis',
     model: 'Model', predicted: 'Predicted Level (m)', type: 'Type', uncertainty: 'Uncertainty', high: 'High', low: 'Low',
   },
-  chart: { axis: 'Sea Level (m)', sunLegend: 'sunrise ↑ / sunset ↓' },
+  chart: {
+    axis: 'Sea Level (m)',
+    sunLegend: 'sunrise ↑ / sunset ↓',
+    resolution: 'Resolution: {value} averages · full 1-minute data via Export',
+    res: { '10min': '10-minute', '1h': 'hourly', '3h': '3-hour', '6h': '6-hour', '1d': 'daily' },
+  },
   alerts: { title: 'IMS Alerts', swipe: 'Swipe', unavailable: 'IMS alerts unavailable - retrying', none: 'No active alerts' },
   auth: {
     signIn: 'Sign in with Google', prompt: 'Sign in with your Google account to view station data.',

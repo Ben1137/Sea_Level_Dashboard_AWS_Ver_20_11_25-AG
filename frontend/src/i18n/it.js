@@ -41,7 +41,12 @@ const it = {
     temperature: 'Temperatura (°C)', anomaly: 'Anomalia', trendline: 'Tendenza', analysis: 'Analisi',
     model: 'Modello', predicted: 'Livello previsto (m)', type: 'Tipo', uncertainty: 'Incertezza', high: 'Alta', low: 'Bassa',
   },
-  chart: { axis: 'Livello del mare (m)', sunLegend: 'alba ↑ / tramonto ↓' },
+  chart: {
+    axis: 'Livello del mare (m)',
+    sunLegend: 'alba ↑ / tramonto ↓',
+    resolution: 'Risoluzione: medie di {value} · dati completi al minuto tramite Esporta',
+    res: { '10min': '10 minuti', '1h': '1 ora', '3h': '3 ore', '6h': '6 ore', '1d': '1 giorno' },
+  },
   alerts: { title: 'Allerte IMS', swipe: 'Scorri', unavailable: 'Allerte non disponibili - nuovo tentativo', none: 'Nessuna allerta attiva' },
   auth: {
     signIn: 'Accedi con Google', prompt: 'Accedi con il tuo account Google per vedere i dati delle stazioni.',

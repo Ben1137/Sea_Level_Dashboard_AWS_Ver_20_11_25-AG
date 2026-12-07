@@ -207,7 +207,9 @@ class ApiService {
       const data = await this.request(`/api/data/batch?${queryParams}`);
       return Array.isArray(data) ? data : [];
     } catch (error) {
-      // If batch endpoint fails, fall back to parallel individual requests
+      // A timeout means the server is busy with this range: retrying per station only doubles the load
+      if (error && error.message === 'Request cancelled') throw error;
+      // Other failures (e.g. an older server without /api/data/batch): fall back to per-station requests
       console.warn('Batch endpoint failed, falling back to parallel requests:', error);
       return this.getDataParallel(stations, params);
     }

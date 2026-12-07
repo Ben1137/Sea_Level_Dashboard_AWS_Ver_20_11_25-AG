@@ -34,6 +34,7 @@ const SeaLevelIsraelView = lazy(() => import('../SeaLevelIsrael/SeaLevelIsraelVi
 import apiService from '../../services/apiService';
 import { calculateDelta } from '../../utils/deltaCalculator';
 import { formatDateTime } from '../../utils/dateUtils';
+import { resolutionFor } from '../../utils/dataResolution';
 
 
 /**
@@ -523,6 +524,8 @@ function Dashboard() {
       if (err.name !== 'AbortError') {
         console.error('Data fetch error:', err);
       }
+      // Timed out: do not leave the previous range's data on screen as if it were this range
+      if (err && err.message === 'Request cancelled' && isMounted.current) setGraphData([]);
     } finally {
       if (isMounted.current) {
         setLoading(false);
@@ -1064,6 +1067,13 @@ function Dashboard() {
                             >
                               Clear ({selectedPoints.length})
                             </Button>
+                          )}
+                          {!isGraphFullscreen && resolutionFor(filterValues.startDate, filterValues.endDate) && (
+                            <div className="text-muted small mb-1" data-testid="chart-resolution">
+                              {t('chart.resolution', {
+                                value: t(`chart.res.${resolutionFor(filterValues.startDate, filterValues.endDate)}`),
+                              })}
+                            </div>
                           )}
                           <SeaLevelChart
                             ref={chartRef}

@@ -1,6 +1,5 @@
-# backend/lambdas/get_data/main.py - ALWAYS RAW DATA VERSION
-# MODIFIED: Always returns 1-minute interval data regardless of date range
-# Previous version used dynamic aggregation based on date range
+# backend/lambdas/get_data/main.py
+# Chart data: resolution follows the requested range (RESOLUTION_STEPS). Full 1-minute data: /api/export.
 import json
 import logging
 import sys
@@ -152,14 +151,67 @@ def parse_date_parameter(date_str):
         logger.error(f"Error parsing date '{date_str}': {e}")
         return None
 
+# Chart resolution by requested range (days, inclusive) -> (level, bucket).
+# Long ranges as raw 1-minute rows were 2M+ rows / ~280 MB for 2 years x 2 stations and timed out.
+# Full 1-minute data stays available through /api/export. Keep in sync with
+# frontend/src/utils/dataResolution.js (the label shown above the chart).
+RESOLUTION_STEPS = [
+    (7, '10min', '10 minutes'),
+    (31, '1h', '1 hour'),
+    (92, '3h', '3 hours'),
+    (366, '6h', '6 hours'),
+    (None, '1d', '1 day'),
+]
+_ALLOWED_BUCKETS = {bucket for _, _, bucket in RESOLUTION_STEPS}
+
+
 def calculate_aggregation_level(start_date, end_date):
+    """Resolution for the requested range: see RESOLUTION_STEPS. No range given -> raw rows."""
+    if not start_date or not end_date:
+        return 'raw', None
+    try:
+        days = (datetime.strptime(end_date, '%Y-%m-%d') - datetime.strptime(start_date, '%Y-%m-%d')).days + 1
+    except (TypeError, ValueError) as e:
+        logger.warning(f"Date calculation error: {e}")
+        return 'raw', None
+    for max_days, level, bucket in RESOLUTION_STEPS:
+        if max_days is None or days <= max_days:
+            return level, bucket
+    return RESOLUTION_STEPS[-1][1], RESOLUTION_STEPS[-1][2]
+
+
+def _sea_level_query(agg_level, time_bucket, station_filter, start_date, end_date, params):
+    """SELECT on the validated series ("Monitors_effective"), raw or averaged into fixed time buckets.
+
+    The date filter compares the timestamp column directly (index-friendly) - same days as the
+    former DATE(...) >= start / <= end. Bucket rows carry the mean plus the bucket's min/max.
     """
-    MODIFIED: Always return raw 1-minute interval data regardless of date range.
-    Previous behavior used smart aggregation based on date range.
-    Now bypassed to always return raw data.
-    """
-    # Always return raw data - no aggregation
-    return 'raw', None
+    if agg_level == 'raw' or not time_bucket:
+        select = ('m."Tab_DateTime", l."Station", '
+                  'CAST(m."Tab_Value_mDepthC1" AS FLOAT) AS "Tab_Value_mDepthC1", '
+                  'CAST(m."Tab_Value_monT2m" AS FLOAT) AS "Tab_Value_monT2m"')
+        group = ''
+    else:
+        if time_bucket not in _ALLOWED_BUCKETS:          # never interpolate anything else into SQL
+            raise ValueError(f"unknown time bucket {time_bucket!r}")
+        bucket = f"date_bin(INTERVAL '{time_bucket}', m.\"Tab_DateTime\", TIMESTAMP '2000-01-01')"
+        select = (f'{bucket} AS "Tab_DateTime", l."Station", '
+                  'AVG(CAST(m."Tab_Value_mDepthC1" AS FLOAT)) AS "Tab_Value_mDepthC1", '
+                  'AVG(CAST(m."Tab_Value_monT2m" AS FLOAT)) AS "Tab_Value_monT2m", '
+                  'MIN(CAST(m."Tab_Value_mDepthC1" AS FLOAT)) AS "Min_mDepthC1", '
+                  'MAX(CAST(m."Tab_Value_mDepthC1" AS FLOAT)) AS "Max_mDepthC1", '
+                  'COUNT(*) AS "RecordCount"')
+        group = ' GROUP BY 1, 2'
+    sql = (f'SELECT {select} FROM "Monitors_effective" m '
+           f'JOIN "Locations" l ON m."Tab_TabularTag" = l."Tab_TabularTag" WHERE {station_filter}')
+    if start_date:
+        sql += ' AND m."Tab_DateTime" >= CAST(:start_date AS DATE)'
+        params['start_date'] = start_date
+    if end_date:
+        sql += ' AND m."Tab_DateTime" < CAST(:end_date AS DATE) + 1'
+        params['end_date'] = end_date
+    return sql + group + ' ORDER BY 1 ASC'
+
 
 def detect_anomalies(df):
     """
@@ -251,10 +303,7 @@ def clean_baseline_columns(df):
 
 def load_data_from_db_optimized(start_date=None, end_date=None, station=None,
                                 data_source='default', show_anomalies=False):
-    """
-    MODIFIED: Always loads raw 1-minute interval data regardless of date range.
-    Previous version used smart aggregation - now bypassed to always return raw data.
-    """
+    """One station (or all): rows at the resolution RESOLUTION_STEPS picks for the range."""
     if not DATABASE_AVAILABLE or not engine:
         logger.warning("Database not available")
         return pd.DataFrame()
@@ -263,7 +312,9 @@ def load_data_from_db_optimized(start_date=None, end_date=None, station=None,
     parsed_end_date = parse_date_parameter(end_date)
     
     agg_level, time_bucket = calculate_aggregation_level(parsed_start_date, parsed_end_date)
-    
+    if data_source == 'tides':          # SeaTides holds one row per day - nothing to aggregate
+        agg_level, time_bucket = 'raw', None
+
     logger.info(f"[AGG] Using aggregation level: {agg_level} for date range {parsed_start_date} to {parsed_end_date}")
     
     cache_params = {
@@ -335,136 +386,16 @@ def load_data_from_db_optimized(start_date=None, end_date=None, station=None,
         sql_query += ' ORDER BY "Date" ASC'
     
     # ============================================
-    # SEA LEVEL DATA QUERY (FIXED)
+    # SEA LEVEL DATA QUERY
     # ============================================
     else:
-        if agg_level == 'raw':
-            # Apply stored calibration offset at query time (non-destructive correction).
-            # Falls back to raw value if the migration hasn't been run yet.
-            # Uses lazy check to avoid race condition during module import.
-            depth_expr = 'CAST(m."Tab_Value_mDepthC1" AS FLOAT)'  # view already applies corrections
-            sql_query = f"""
-                SELECT
-                    m."Tab_DateTime",
-                    l."Station",
-                    {depth_expr} as "Tab_Value_mDepthC1",
-                    CAST(m."Tab_Value_monT2m" AS FLOAT) as "Tab_Value_monT2m"
-                FROM "Monitors_effective" m
-                JOIN "Locations" l ON m."Tab_TabularTag" = l."Tab_TabularTag"
-                WHERE 1=1
-            """
-        elif agg_level == '5min':
-            sql_query = '''
-                SELECT
-                    (DATE_TRUNC('hour', m."Tab_DateTime") +
-                    INTERVAL '5 minutes' * FLOOR(EXTRACT(MINUTE FROM m."Tab_DateTime")::int / 5))::timestamp as "Tab_DateTime",
-                    l."Station",
-                    AVG(CAST(m."Tab_Value_mDepthC1" AS FLOAT)) as "Tab_Value_mDepthC1",
-                    AVG(CAST(m."Tab_Value_monT2m" AS FLOAT)) as "Tab_Value_monT2m",
-                    COUNT(*) as "RecordCount"
-                FROM "Monitors_effective" m
-                JOIN "Locations" l ON m."Tab_TabularTag" = l."Tab_TabularTag"
-                WHERE 1=1
-            '''
-        elif agg_level == '15min':
-            sql_query = '''
-                SELECT
-                    (DATE_TRUNC('hour', m."Tab_DateTime") +
-                    INTERVAL '15 minutes' * FLOOR(EXTRACT(MINUTE FROM m."Tab_DateTime")::int / 15))::timestamp as "Tab_DateTime",
-                    l."Station",
-                    AVG(CAST(m."Tab_Value_mDepthC1" AS FLOAT)) as "Tab_Value_mDepthC1",
-                    AVG(CAST(m."Tab_Value_monT2m" AS FLOAT)) as "Tab_Value_monT2m",
-                    COUNT(*) as "RecordCount"
-                FROM "Monitors_effective" m
-                JOIN "Locations" l ON m."Tab_TabularTag" = l."Tab_TabularTag"
-                WHERE 1=1
-            '''
-        elif agg_level == 'hourly':
-            if time_bucket == '1 hour':
-                sql_query = '''
-                    SELECT 
-                        DATE_TRUNC('hour', m."Tab_DateTime")::timestamp as "Tab_DateTime",
-                        l."Station",
-                        AVG(CAST(m."Tab_Value_mDepthC1" AS FLOAT)) as "Tab_Value_mDepthC1",
-                        AVG(CAST(m."Tab_Value_monT2m" AS FLOAT)) as "Tab_Value_monT2m",
-                        MIN(CAST(m."Tab_Value_mDepthC1" AS FLOAT)) as "Min_mDepthC1",
-                        MAX(CAST(m."Tab_Value_mDepthC1" AS FLOAT)) as "Max_mDepthC1",
-                        COUNT(*) as "RecordCount"
-                    FROM "Monitors_effective" m
-                    JOIN "Locations" l ON m."Tab_TabularTag" = l."Tab_TabularTag"
-                    WHERE 1=1
-                '''
-            else:
-                sql_query = '''
-                    SELECT 
-                        (DATE_TRUNC('hour', m."Tab_DateTime") + 
-                        INTERVAL '3 hours' * FLOOR(EXTRACT(HOUR FROM m."Tab_DateTime")::int / 3))::timestamp as "Tab_DateTime",
-                        l."Station",
-                        AVG(CAST(m."Tab_Value_mDepthC1" AS FLOAT)) as "Tab_Value_mDepthC1",
-                        AVG(CAST(m."Tab_Value_monT2m" AS FLOAT)) as "Tab_Value_monT2m",
-                        MIN(CAST(m."Tab_Value_mDepthC1" AS FLOAT)) as "Min_mDepthC1",
-                        MAX(CAST(m."Tab_Value_mDepthC1" AS FLOAT)) as "Max_mDepthC1",
-                        COUNT(*) as "RecordCount"
-                    FROM "Monitors_effective" m
-                    JOIN "Locations" l ON m."Tab_TabularTag" = l."Tab_TabularTag"
-                    WHERE 1=1
-                '''
-        elif agg_level == 'daily':
-            sql_query = '''
-                SELECT 
-                    DATE_TRUNC('day', m."Tab_DateTime")::timestamp as "Tab_DateTime",
-                    l."Station",
-                    AVG(CAST(m."Tab_Value_mDepthC1" AS FLOAT)) as "Tab_Value_mDepthC1",
-                    AVG(CAST(m."Tab_Value_monT2m" AS FLOAT)) as "Tab_Value_monT2m",
-                    MIN(CAST(m."Tab_Value_mDepthC1" AS FLOAT)) as "Min_mDepthC1",
-                    MAX(CAST(m."Tab_Value_mDepthC1" AS FLOAT)) as "Max_mDepthC1",
-                    COUNT(*) as "RecordCount"
-                FROM "Monitors_effective" m
-                JOIN "Locations" l ON m."Tab_TabularTag" = l."Tab_TabularTag"
-                WHERE 1=1
-            '''
-        else:  # weekly
-            sql_query = '''
-                SELECT 
-                    DATE_TRUNC('week', m."Tab_DateTime")::timestamp as "Tab_DateTime",
-                    l."Station",
-                    AVG(CAST(m."Tab_Value_mDepthC1" AS FLOAT)) as "Tab_Value_mDepthC1",
-                    AVG(CAST(m."Tab_Value_monT2m" AS FLOAT)) as "Tab_Value_monT2m",
-                    MIN(CAST(m."Tab_Value_mDepthC1" AS FLOAT)) as "Min_mDepthC1",
-                    MAX(CAST(m."Tab_Value_mDepthC1" AS FLOAT)) as "Max_mDepthC1",
-                    COUNT(*) as "RecordCount"
-                FROM "Monitors_effective" m
-                JOIN "Locations" l ON m."Tab_TabularTag" = l."Tab_TabularTag"
-                WHERE 1=1
-            '''
-        
         if station and station != 'All Stations':
-            sql_query += ' AND l."Station" = :station'
+            station_filter = 'l."Station" = :station'
             params['station'] = station
-        
-        # FIXED: Use DATE() function for date-only comparison (timezone-agnostic)
-        if parsed_start_date:
-            sql_query += ' AND DATE(m."Tab_DateTime") >= :start_date'
-            params['start_date'] = parsed_start_date
-        if parsed_end_date:
-            sql_query += ' AND DATE(m."Tab_DateTime") <= :end_date'
-            params['end_date'] = parsed_end_date
-        
-        # Add GROUP BY for aggregations
-        if agg_level == '5min':
-            sql_query += ''' GROUP BY DATE_TRUNC('hour', m."Tab_DateTime") +
-                INTERVAL '5 minutes' * FLOOR(EXTRACT(MINUTE FROM m."Tab_DateTime")::int / 5), l."Station"'''
-        elif agg_level == '15min':
-            sql_query += ''' GROUP BY DATE_TRUNC('hour', m."Tab_DateTime") +
-                INTERVAL '15 minutes' * FLOOR(EXTRACT(MINUTE FROM m."Tab_DateTime")::int / 15), l."Station"'''
-        elif agg_level == 'hourly' and time_bucket == '3 hours':
-            sql_query += ''' GROUP BY DATE_TRUNC('hour', m."Tab_DateTime") +
-                INTERVAL '3 hours' * FLOOR(EXTRACT(HOUR FROM m."Tab_DateTime")::int / 3), l."Station"'''
-        elif agg_level in ['hourly', 'daily', 'weekly']:
-            period = 'hour' if agg_level == 'hourly' else ('day' if agg_level == 'daily' else 'week')
-            sql_query += f' GROUP BY DATE_TRUNC(\'{period}\', m."Tab_DateTime"), l."Station"'
-
-        sql_query += ' ORDER BY "Tab_DateTime" ASC'
+        else:
+            station_filter = 'TRUE'
+        sql_query = _sea_level_query(agg_level, time_bucket, station_filter,
+                                     parsed_start_date, parsed_end_date, params)
     
     logger.info(f"[QUERY] Executing {agg_level} query")
     
@@ -506,10 +437,7 @@ def load_data_from_db_optimized(start_date=None, end_date=None, station=None,
 
 def load_data_batch_optimized(stations_list, start_date=None, end_date=None,
                               data_source='default', show_anomalies=False):
-    """
-    MODIFIED: Always loads raw 1-minute interval data for multiple stations.
-    Previous version used smart aggregation - now bypassed to always return raw data.
-    """
+    """Several stations in one query, at the resolution RESOLUTION_STEPS picks for the range."""
     if not DATABASE_AVAILABLE or not engine:
         logger.warning("Database not available")
         return pd.DataFrame()
@@ -526,6 +454,8 @@ def load_data_batch_optimized(stations_list, start_date=None, end_date=None,
     parsed_end_date = parse_date_parameter(end_date)
 
     agg_level, time_bucket = calculate_aggregation_level(parsed_start_date, parsed_end_date)
+    if data_source == 'tides':          # SeaTides holds one row per day - nothing to aggregate
+        agg_level, time_bucket = 'raw', None
 
     logger.info(f"[BATCH] Loading data for {len(stations_list)} stations with {agg_level} aggregation")
 
@@ -576,121 +506,9 @@ def load_data_batch_optimized(stations_list, start_date=None, end_date=None,
 
         sql_query += ' ORDER BY "Date" ASC'
     else:
-        # Sea level batch query
-        if agg_level == 'raw':
-            # Apply stored calibration offset at query time (non-destructive correction).
-            # Same logic as load_data_from_db_optimized to ensure data consistency.
-            depth_expr = 'CAST(m."Tab_Value_mDepthC1" AS FLOAT)'  # view already applies corrections
-            sql_query = f'''
-                SELECT
-                    m."Tab_DateTime",
-                    l."Station",
-                    {depth_expr} as "Tab_Value_mDepthC1",
-                    CAST(m."Tab_Value_monT2m" AS FLOAT) as "Tab_Value_monT2m"
-                FROM "Monitors_effective" m
-                JOIN "Locations" l ON m."Tab_TabularTag" = l."Tab_TabularTag"
-                WHERE l."Station" = ANY(:stations)
-            '''
-        elif agg_level == '5min':
-            sql_query = '''
-                SELECT
-                    (DATE_TRUNC('hour', m."Tab_DateTime") +
-                    INTERVAL '5 minutes' * FLOOR(EXTRACT(MINUTE FROM m."Tab_DateTime")::int / 5))::timestamp as "Tab_DateTime",
-                    l."Station",
-                    AVG(CAST(m."Tab_Value_mDepthC1" AS FLOAT)) as "Tab_Value_mDepthC1",
-                    AVG(CAST(m."Tab_Value_monT2m" AS FLOAT)) as "Tab_Value_monT2m",
-                    COUNT(*) as "RecordCount"
-                FROM "Monitors_effective" m
-                JOIN "Locations" l ON m."Tab_TabularTag" = l."Tab_TabularTag"
-                WHERE l."Station" = ANY(:stations)
-            '''
-        elif agg_level == '15min':
-            sql_query = '''
-                SELECT
-                    (DATE_TRUNC('hour', m."Tab_DateTime") +
-                    INTERVAL '15 minutes' * FLOOR(EXTRACT(MINUTE FROM m."Tab_DateTime")::int / 15))::timestamp as "Tab_DateTime",
-                    l."Station",
-                    AVG(CAST(m."Tab_Value_mDepthC1" AS FLOAT)) as "Tab_Value_mDepthC1",
-                    AVG(CAST(m."Tab_Value_monT2m" AS FLOAT)) as "Tab_Value_monT2m",
-                    COUNT(*) as "RecordCount"
-                FROM "Monitors_effective" m
-                JOIN "Locations" l ON m."Tab_TabularTag" = l."Tab_TabularTag"
-                WHERE l."Station" = ANY(:stations)
-            '''
-        elif agg_level == 'hourly':
-            time_trunc = '1 hour' if time_bucket == '1 hour' else '3 hours'
-            if time_bucket == '1 hour':
-                sql_query = '''
-                    SELECT
-                        DATE_TRUNC('hour', m."Tab_DateTime")::timestamp as "Tab_DateTime",
-                        l."Station",
-                        AVG(CAST(m."Tab_Value_mDepthC1" AS FLOAT)) as "Tab_Value_mDepthC1",
-                        AVG(CAST(m."Tab_Value_monT2m" AS FLOAT)) as "Tab_Value_monT2m",
-                        COUNT(*) as "RecordCount"
-                    FROM "Monitors_effective" m
-                    JOIN "Locations" l ON m."Tab_TabularTag" = l."Tab_TabularTag"
-                    WHERE l."Station" = ANY(:stations)
-                '''
-            else:
-                sql_query = '''
-                    SELECT
-                        (DATE_TRUNC('hour', m."Tab_DateTime") +
-                        INTERVAL '3 hours' * FLOOR(EXTRACT(HOUR FROM m."Tab_DateTime")::int / 3))::timestamp as "Tab_DateTime",
-                        l."Station",
-                        AVG(CAST(m."Tab_Value_mDepthC1" AS FLOAT)) as "Tab_Value_mDepthC1",
-                        AVG(CAST(m."Tab_Value_monT2m" AS FLOAT)) as "Tab_Value_monT2m",
-                        COUNT(*) as "RecordCount"
-                    FROM "Monitors_effective" m
-                    JOIN "Locations" l ON m."Tab_TabularTag" = l."Tab_TabularTag"
-                    WHERE l."Station" = ANY(:stations)
-                '''
-        elif agg_level == 'daily':
-            sql_query = '''
-                SELECT
-                    DATE_TRUNC('day', m."Tab_DateTime")::timestamp as "Tab_DateTime",
-                    l."Station",
-                    AVG(CAST(m."Tab_Value_mDepthC1" AS FLOAT)) as "Tab_Value_mDepthC1",
-                    AVG(CAST(m."Tab_Value_monT2m" AS FLOAT)) as "Tab_Value_monT2m",
-                    COUNT(*) as "RecordCount"
-                FROM "Monitors_effective" m
-                JOIN "Locations" l ON m."Tab_TabularTag" = l."Tab_TabularTag"
-                WHERE l."Station" = ANY(:stations)
-            '''
-        else:  # weekly
-            sql_query = '''
-                SELECT
-                    DATE_TRUNC('week', m."Tab_DateTime")::timestamp as "Tab_DateTime",
-                    l."Station",
-                    AVG(CAST(m."Tab_Value_mDepthC1" AS FLOAT)) as "Tab_Value_mDepthC1",
-                    AVG(CAST(m."Tab_Value_monT2m" AS FLOAT)) as "Tab_Value_monT2m",
-                    COUNT(*) as "RecordCount"
-                FROM "Monitors_effective" m
-                JOIN "Locations" l ON m."Tab_TabularTag" = l."Tab_TabularTag"
-                WHERE l."Station" = ANY(:stations)
-            '''
-
         params['stations'] = stations_list
-
-        if parsed_start_date:
-            sql_query += ' AND DATE(m."Tab_DateTime") >= :start_date'
-        if parsed_end_date:
-            sql_query += ' AND DATE(m."Tab_DateTime") <= :end_date'
-
-        # Add GROUP BY for aggregations
-        if agg_level == '5min':
-            sql_query += ''' GROUP BY DATE_TRUNC('hour', m."Tab_DateTime") +
-                INTERVAL '5 minutes' * FLOOR(EXTRACT(MINUTE FROM m."Tab_DateTime")::int / 5), l."Station"'''
-        elif agg_level == '15min':
-            sql_query += ''' GROUP BY DATE_TRUNC('hour', m."Tab_DateTime") +
-                INTERVAL '15 minutes' * FLOOR(EXTRACT(MINUTE FROM m."Tab_DateTime")::int / 15), l."Station"'''
-        elif agg_level == 'hourly' and time_bucket == '3 hours':
-            sql_query += ''' GROUP BY DATE_TRUNC('hour', m."Tab_DateTime") +
-                INTERVAL '3 hours' * FLOOR(EXTRACT(HOUR FROM m."Tab_DateTime")::int / 3), l."Station"'''
-        elif agg_level in ['hourly', 'daily', 'weekly']:
-            period = 'hour' if agg_level == 'hourly' else ('day' if agg_level == 'daily' else 'week')
-            sql_query += f' GROUP BY DATE_TRUNC(\'{period}\', m."Tab_DateTime"), l."Station"'
-
-        sql_query += ' ORDER BY "Tab_DateTime" ASC'
+        sql_query = _sea_level_query(agg_level, time_bucket, 'l."Station" = ANY(:stations)',
+                                     parsed_start_date, parsed_end_date, params)
 
     logger.info(f"[BATCH QUERY] Executing for {len(stations_list)} stations")
 

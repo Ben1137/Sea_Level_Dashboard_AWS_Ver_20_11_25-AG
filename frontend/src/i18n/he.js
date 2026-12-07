@@ -41,7 +41,12 @@ const he = {
     temperature: 'טמפרטורה (°C)', anomaly: 'חריגה', trendline: 'קו מגמה', analysis: 'ניתוח',
     model: 'מודל', predicted: 'מפלס חזוי (מ׳)', type: 'סוג', uncertainty: 'אי-ודאות', high: 'גאות', low: 'שפל',
   },
-  chart: { axis: 'מפלס פני הים (מ׳)', sunLegend: 'זריחה ↑ / שקיעה ↓' },
+  chart: {
+    axis: 'מפלס פני הים (מ׳)',
+    sunLegend: 'זריחה ↑ / שקיעה ↓',
+    resolution: 'רזולוציה: ממוצעים של {value} · נתוני דקה מלאים דרך ייצוא',
+    res: { '10min': '10 דקות', '1h': 'שעה', '3h': '3 שעות', '6h': '6 שעות', '1d': 'יום' },
+  },
   alerts: { title: 'התרעות השירות המטאורולוגי', swipe: 'החליקו', unavailable: 'התרעות אינן זמינות – מנסה שוב', none: 'אין התרעות פעילות' },
   auth: {
     signIn: 'התחברות עם Google', prompt: 'התחברו עם חשבון Google כדי לצפות בנתוני התחנות.',
