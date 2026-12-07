@@ -98,11 +98,21 @@ Parameters:
     Type: String
     Default: ''
     Description: ACM certificate for CustomDomain — must be in us-east-1 (CloudFront)
+  DeploymentType:
+    Type: String
+    Default: AllAtOnce
+    AllowedValues: [AllAtOnce, Canary10Percent5Minutes, Canary10Percent10Minutes, Linear10PercentEvery1Minute]
+    Description: CodeDeploy traffic shifting for the API and DataMath functions (scripts/deploy.sh sets Canary10Percent5Minutes in prod)
+  LogRetentionDays:
+    Type: Number
+    Default: 90
+    AllowedValues: [7, 14, 30, 60, 90, 180, 365]
+    Description: Retention of the Lambda log groups (without it Lambda logs are kept forever)
   CreateVpcEndpoints:
     Type: String
     AllowedValues: ['true', 'false']
-    Default: 'false'
-    Description: "'true' when the private subnets have no NAT / central egress (MAPI design: private /25 subnets only) — adds endpoints for S3, Secrets Manager, SNS and Lambda"
+    Default: 'true'
+    Description: "'true' (default) creates this stack's own VPC endpoints for S3, Secrets Manager, SNS and Lambda - needed when the private subnets have no NAT and the Landing Zone provides no central endpoints. 'false' only when central endpoints exist"
   PrivateRouteTableIds:
     Type: CommaDelimitedList
     Default: ''
@@ -125,6 +135,8 @@ Conditions:
   IsProd: !Equals [!Ref Env, prod]
   HasCloudFrontWaf: !Not [!Equals [!Ref CloudFrontWebAclArn, '']]
   WantVpcEndpoints: !Equals [!Ref CreateVpcEndpoints, 'true']
+  HasRouteTables: !Not [!Equals [!Join ['', !Ref PrivateRouteTableIds], '']]
+  WantS3Gateway: !And [!Condition WantVpcEndpoints, !Condition HasRouteTables]
   HasBillingSecret: !Not [!Equals [!Ref BillingSecretArn, '']]
   HasCustomDomain: !And [!Not [!Equals [!Ref CustomDomain, '']], !Not [!Equals [!Ref AcmCertificateArn, '']]]
   SyncIsEnabled: !Equals [!Ref SyncEnabled, 'true']
@@ -169,9 +181,9 @@ Resources:
       VpcId: !Ref VpcId
       SecurityGroupIngress:
         - { IpProtocol: tcp, FromPort: 443, ToPort: 443, SourceSecurityGroupId: !Ref LambdaSecurityGroup }
-  S3GatewayEndpoint:
+  S3GatewayEndpoint:              # needs PrivateRouteTableIds; skipped when they are not given
     Type: AWS::EC2::VPCEndpoint
-    Condition: WantVpcEndpoints
+    Condition: WantS3Gateway
     Properties:
       VpcId: !Ref VpcId
       ServiceName: !Sub com.amazonaws.${AWS::Region}.s3
@@ -315,11 +327,14 @@ Resources:
   AccessFunction:
     Type: AWS::Serverless::Function
     Properties:
-      PackageType: Image
-      ImageUri: !Ref ImageUri
-      ImageConfig: { Command: [lambdas.cognito_access.main.handler] }
+      # Small zip (stdlib + boto3 only), not the heavy image: Cognito gives triggers 5 s, a cold image start can miss it
+      PackageType: Zip
+      CodeUri: ../backend/lambdas/cognito_access/
+      Handler: main.handler
+      Runtime: python3.12
       MemorySize: 256
       Timeout: 5
+      LoggingConfig: { LogGroup: !Ref AccessLogGroup }
       Environment:
         Variables:
           SIGNUP_MODE: !Ref SignUpMode
@@ -536,6 +551,11 @@ Resources:
       ImageConfig: { Command: [lambda_entry.api_handler] }
       MemorySize: 2048
       Timeout: 29
+      LoggingConfig: { LogGroup: !Ref ApiLogGroup }
+      AutoPublishAlias: live
+      DeploymentPreference:          # scripts/deploy.sh: prod = 10% of traffic for 5 min, rollback on the alarm; dev/stg = all at once
+        Type: !Ref DeploymentType
+        Alarms: [!Ref ApiFunctionErrorsAlarm]
       ReservedConcurrentExecutions: 20          # caps DB connections (pool_size=1 per container)
       VpcConfig: { SecurityGroupIds: [!Ref LambdaSecurityGroup], SubnetIds: !Ref PrivateSubnetIds }
       Environment:
@@ -617,6 +637,7 @@ Resources:
       ImageConfig: { Command: [lambda_entry.api_handler] }
       MemorySize: 1024
       Timeout: 29
+      LoggingConfig: { LogGroup: !Ref ImsLogGroup }
       ReservedConcurrentExecutions: 5
       Environment:
         Variables:
@@ -641,6 +662,7 @@ Resources:
       ImageConfig: { Command: [lambda_entry.api_handler] }
       MemorySize: 512
       Timeout: 15
+      LoggingConfig: { LogGroup: !Ref BillingLogGroup }
       ReservedConcurrentExecutions: 5
       Environment:
         Variables:
@@ -677,8 +699,10 @@ Resources:
       PackageType: Image
       ImageUri: !Ref ImageUri
       ImageConfig: { Command: [lambda_entry.reports_handler] }
+      DeadLetterQueue: { Type: SQS, TargetArn: !GetAtt ReportsDeadLetterQueue.Arn }
       MemorySize: 3008
       Timeout: 600
+      LoggingConfig: { LogGroup: !Ref ReportsLogGroup }
       ReservedConcurrentExecutions: 1
       VpcConfig: { SecurityGroupIds: [!Ref LambdaSecurityGroup], SubnetIds: !Ref PrivateSubnetIds }
       Environment:
@@ -708,6 +732,11 @@ Resources:
       ImageConfig: { Command: [lambda_entry.api_handler] }
       MemorySize: 3008
       Timeout: 29
+      LoggingConfig: { LogGroup: !Ref DataMathLogGroup }
+      AutoPublishAlias: live
+      DeploymentPreference:          # scripts/deploy.sh: prod = 10% of traffic for 5 min, rollback on the alarm; dev/stg = all at once
+        Type: !Ref DeploymentType
+        Alarms: [!Ref DataMathErrorsAlarm]
       ReservedConcurrentExecutions: 10
       VpcConfig: { SecurityGroupIds: [!Ref LambdaSecurityGroup], SubnetIds: !Ref PrivateSubnetIds }
       Environment:
@@ -739,6 +768,7 @@ Resources:
       ImageConfig: { Command: [lambda_entry.calibration_handler] }
       MemorySize: 3008
       Timeout: 29
+      LoggingConfig: { LogGroup: !Ref CalibrationLogGroup }
       ReservedConcurrentExecutions: 2
       VpcConfig: { SecurityGroupIds: [!Ref LambdaSecurityGroup], SubnetIds: !Ref PrivateSubnetIds }
       Environment:
@@ -764,6 +794,7 @@ Resources:
       ImageConfig: { Command: [lambdas.sync.main.handler] }
       MemorySize: 1024
       Timeout: 55
+      LoggingConfig: { LogGroup: !Ref SyncLogGroup }
       ReservedConcurrentExecutions: 1           # never two syncs at once
       VpcConfig: { SecurityGroupIds: [!Ref LambdaSecurityGroup], SubnetIds: !Ref PrivateSubnetIds }
       Environment:
@@ -790,6 +821,7 @@ Resources:
       ImageConfig: { Command: [lambdas.migrate.main.handler] }
       MemorySize: 512
       Timeout: 300
+      LoggingConfig: { LogGroup: !Ref MigrateLogGroup }
       VpcConfig: { SecurityGroupIds: [!Ref LambdaSecurityGroup], SubnetIds: !Ref PrivateSubnetIds }
       Environment:
         Variables:
@@ -826,6 +858,7 @@ Resources:
       ImageConfig: { Command: [lambdas.import_snapshot.main.handler] }
       MemorySize: 1024
       Timeout: 900           # 15 minutes; one file per invocation
+      LoggingConfig: { LogGroup: !Ref ImportSnapshotLogGroup }
       ReservedConcurrentExecutions: 1   # never two imports at once
       VpcConfig: { SecurityGroupIds: [!Ref LambdaSecurityGroup], SubnetIds: !Ref PrivateSubnetIds }
       Environment:
@@ -975,6 +1008,57 @@ Resources:
   # ---------------------------------------------------------------------------
   # Observability
   # ---------------------------------------------------------------------------
+  AccessLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /sealevel/${Env}/lambda/access
+      RetentionInDays: !Ref LogRetentionDays
+  ApiLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /sealevel/${Env}/lambda/api
+      RetentionInDays: !Ref LogRetentionDays
+  ImsLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /sealevel/${Env}/lambda/ims
+      RetentionInDays: !Ref LogRetentionDays
+  BillingLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /sealevel/${Env}/lambda/billing
+      RetentionInDays: !Ref LogRetentionDays
+  ReportsLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /sealevel/${Env}/lambda/reports
+      RetentionInDays: !Ref LogRetentionDays
+  DataMathLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /sealevel/${Env}/lambda/datamath
+      RetentionInDays: !Ref LogRetentionDays
+  CalibrationLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /sealevel/${Env}/lambda/calibration
+      RetentionInDays: !Ref LogRetentionDays
+  SyncLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /sealevel/${Env}/lambda/sync
+      RetentionInDays: !Ref LogRetentionDays
+  MigrateLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /sealevel/${Env}/lambda/migrate
+      RetentionInDays: !Ref LogRetentionDays
+  ImportSnapshotLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /sealevel/${Env}/lambda/importsnapshot
+      RetentionInDays: !Ref LogRetentionDays
+
   AlarmTopic:
     Type: AWS::SNS::Topic
     Properties:
@@ -1019,6 +1103,148 @@ Resources:
       MetricName: Errors
       Dimensions: [{ Name: FunctionName, Value: !Ref CalibrationFunction }]
       Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlarmTopic]
+
+  ApiFunctionErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: API function errors (also rolls back a canary deployment)
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions: [{ Name: FunctionName, Value: !Ref ApiFunction }]
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 5
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlarmTopic]
+
+  DataMathErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: Analytics / predictions function errors (also rolls back a canary deployment)
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions: [{ Name: FunctionName, Value: !Ref DataMathFunction }]
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 3
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlarmTopic]
+
+  ImsErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: IMS forecasts function errors
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions: [{ Name: FunctionName, Value: !Ref ImsFunction }]
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 3
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlarmTopic]
+
+  BillingErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: Billing / admin users function errors
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions: [{ Name: FunctionName, Value: !Ref BillingFunction }]
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlarmTopic]
+
+  AccessErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: Cognito sign-in trigger errors (users cannot sign in)
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions: [{ Name: FunctionName, Value: !Ref AccessFunction }]
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlarmTopic]
+
+  ReportsErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: Website reports job errors
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions: [{ Name: FunctionName, Value: !Ref ReportsFunction }]
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlarmTopic]
+
+  MigrateErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: DB migration errors (deploy)
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions: [{ Name: FunctionName, Value: !Ref MigrateFunction }]
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlarmTopic]
+
+  ImportSnapshotErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: Snapshot import errors
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions: [{ Name: FunctionName, Value: !Ref ImportSnapshotFunction }]
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlarmTopic]
+
+  ReportsDeadLetterQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub sealevel-reports-dlq-${Env}
+      MessageRetentionPeriod: 1209600       # 14 days
+      SqsManagedSseEnabled: true
+
+  ReportsDeadLetterAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: A reports job failed all retries (event kept in the DLQ for 14 days)
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions: [{ Name: QueueName, Value: !GetAtt ReportsDeadLetterQueue.QueueName }]
+      Statistic: Maximum
       Period: 300
       EvaluationPeriods: 1
       Threshold: 1
