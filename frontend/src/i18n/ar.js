@@ -24,6 +24,7 @@ const ar = {
     forecastPeriod: 'مدى التوقع', h24: '24 ساعة', h48: '48 ساعة (يومان)', h72: '72 ساعة (3 أيام)',
     week1: 'أسبوع', weeks2: 'أسبوعان', currentHours: 'المحدد: {n} ساعة', upTo3Days: '(حتى 3 أيام)',
     exportGraph: 'تصدير الرسم', exportExcel: 'تصدير إلى Excel', downloadCsv: 'تنزيل CSV', rawCsv: 'CSV خام',
+    preparing: 'جارٍ تجهيز الملف…', fullResolution: 'بيانات كاملة لكل دقيقة لجميع المحطات المختارة',
     freePlan: 'الخطة المجانية: بيانات حتى {date}.', upgradeLive: 'الترقية إلى بيانات مباشرة', premiumLive: 'الخطة المميزة تعرض بيانات مباشرة.',
   },
   dates: {

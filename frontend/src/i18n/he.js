@@ -24,6 +24,7 @@ const he = {
     forecastPeriod: 'טווח תחזית', h24: '24 שעות', h48: '48 שעות (יומיים)', h72: '72 שעות (3 ימים)',
     week1: 'שבוע', weeks2: 'שבועיים', currentHours: 'נבחר: {n} שעות', upTo3Days: '(עד 3 ימים)',
     exportGraph: 'ייצוא גרף', exportExcel: 'ייצוא לאקסל', downloadCsv: 'הורדת CSV', rawCsv: 'CSV גולמי',
+    preparing: 'מכין קובץ…', fullResolution: 'נתוני דקה מלאים לכל התחנות שנבחרו',
     freePlan: 'מסלול חינמי: נתונים עד {date}.', upgradeLive: 'שדרוג לנתונים בזמן אמת', premiumLive: 'מסלול פרימיום מציג נתונים בזמן אמת.',
   },
   dates: {

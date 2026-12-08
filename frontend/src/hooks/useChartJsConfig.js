@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { withGapBreaks } from '../utils/chartGaps';
 
 /**
  * Calculate trendline for sea level data using linear regression
@@ -238,7 +239,8 @@ export const useChartJsConfig = ({
       }
 
       // Sort points by time
-      const sortedPoints = points.sort((a, b) => a.x - b.x);
+      // Missing periods stay empty (no straight line drawn across a gap of months)
+      const sortedPoints = withGapBreaks(points.sort((a, b) => a.x - b.x));
 
       const color = getStationColor(station);
 
