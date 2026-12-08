@@ -41,7 +41,7 @@ timestamp). Interpolation re-fills deleted samples and samples that exist, but i
 | `POST /api/calibration/preview` / `commit` | `{station, start_datetime, end_datetime, correction_type, …, timestamps?, values?, request_id (commit)}` |
 | `correction_type` | `offset` (`offset`), `interpolate`, `relative` (`reference_station`, `expected_gap`, `strength`), `delete`, `restore`, `manual` (`values: [{Tab_DateTime, value}]`) |
 | `timestamps` | optional list of selected samples; without it the whole window is used (`delete` requires a selection) |
-| `GET /api/export?series=validated|raw` | full-resolution CSV/JSON, ≤ 400 days; `raw` = admins |
+| `GET /api/export?series=validated|raw&fmt=csv|xlsx|json&station=A,B` | full-resolution (1-minute) export for one or more stations; on-prem CSV/Excel stream up to 1100 days, AWS ≤ 400 days; `raw` = admins |
 
 ## Data model
 

@@ -762,78 +762,67 @@ function Dashboard() {
     }
   }, [selectedStations, filterValues.endDate]);
 
-  const exportTable = useCallback(() => {
+  // Stations to export: every selected station ("All Stations" = all of them)
+  const exportStations = useMemo(() => {
+    const picked = selectedStations.filter((s) => s !== 'All Stations');
+    return picked.length > 0 ? picked.join(',') : 'All Stations';
+  }, [selectedStations]);
+  const [exporting, setExporting] = useState(false);
+
+  const runExport = useCallback(async (options) => {
+    setExporting(true);
+    try {
+      await apiService.exportData({
+        station: exportStations, startDate: filterValues.startDate, endDate: filterValues.endDate, ...options,
+      });
+    } catch (err) {
+      const detail = err?.data?.detail;
+      alert(detail ? `Export failed: ${detail}` : 'Export failed. Please try again.');
+    } finally {
+      setExporting(false);
+    }
+  }, [exportStations, filterValues.startDate, filterValues.endDate]);
+
+  // Excel: full 1-minute data from the server (one sheet per station), whatever resolution the chart shows.
+  // Forecasts, when a model is selected, go to a second small file built here.
+  const exportTable = useCallback(async () => {
     if (activeTab === 'mariners') {
       const marinersExportEvent = new CustomEvent('exportMarinersTable');
       window.dispatchEvent(marinersExportEvent);
       return;
     }
 
-    if (tableData.length === 0) {
-      alert('No data to export');
-      return;
-    }
+    await runExport({ fmt: 'xlsx' });
 
-    import('xlsx').then(XLSX => {
-      const workbook = {
-        SheetNames: ['Historical Data'],
-        Sheets: {}
-      };
-
-      workbook.Sheets['Historical Data'] = XLSX.utils.json_to_sheet(tableData);
-
-      // Forecast data worksheet
-      const predictionRows = [];
-      Object.entries(predictions).forEach(([stationKey, stationPredictions]) => {
-        if (stationKey === 'global_metadata' || !stationPredictions) return;
-
-        ['kalman', 'ensemble', 'arima'].forEach(model => {
-          if (stationPredictions[model] && Array.isArray(stationPredictions[model])) {
-            stationPredictions[model].forEach((pred) => {
-              predictionRows.push({
-                Station: stationKey,
-                Model: model,
-                DateTime: pred.ds,
-                PredictedLevel: pred.yhat || pred,
-                Type: pred.type || 'forecast',
-                Uncertainty: pred.uncertainty || '',
-                UpperBound: pred.yhat_upper || '',
-                LowerBound: pred.yhat_lower || ''
-              });
+    const predictionRows = [];
+    Object.entries(predictions).forEach(([stationKey, stationPredictions]) => {
+      if (stationKey === 'global_metadata' || !stationPredictions) return;
+      ['kalman', 'ensemble', 'arima'].forEach(model => {
+        if (stationPredictions[model] && Array.isArray(stationPredictions[model])) {
+          stationPredictions[model].forEach((pred) => {
+            predictionRows.push({
+              Station: stationKey,
+              Model: model,
+              DateTime: pred.ds,
+              PredictedLevel: pred.yhat || pred,
+              Type: pred.type || 'forecast',
+              Uncertainty: pred.uncertainty || '',
+              UpperBound: pred.yhat_upper || '',
+              LowerBound: pred.yhat_lower || ''
             });
-          }
-        });
+          });
+        }
       });
-
-      if (predictionRows.length > 0) {
-        workbook.SheetNames.push('Forecast Data');
-        workbook.Sheets['Forecast Data'] = XLSX.utils.json_to_sheet(predictionRows);
-      }
-
-      XLSX.writeFile(workbook, `sea_level_data_${selectedStations.join('_')}_${filterValues.endDate}.xlsx`);
-    }).catch(err => {
-      console.error('Failed to load XLSX library:', err);
-      alert('Failed to export data. Please try again.');
     });
-  }, [activeTab, tableData, predictions, selectedStations, filterValues.endDate]);
+    if (predictionRows.length === 0) return;
+    import('xlsx').then(XLSX => {
+      const workbook = { SheetNames: ['Forecast Data'], Sheets: { 'Forecast Data': XLSX.utils.json_to_sheet(predictionRows) } };
+      XLSX.writeFile(workbook, `sea_level_forecast_${selectedStations.join('_')}_${filterValues.endDate}.xlsx`);
+    }).catch(err => console.error('Failed to load XLSX library:', err));
+  }, [activeTab, runExport, predictions, selectedStations, filterValues.endDate]);
 
-  const exportCsv = useCallback(async () => {
-    const station = selectedStations.filter((s) => s !== 'All Stations')[0] || 'All Stations';
-    try {
-      await apiService.exportData({ station, startDate: filterValues.startDate, endDate: filterValues.endDate });
-    } catch (err) {
-      alert('Export failed. Please try again.');
-    }
-  }, [selectedStations, filterValues.startDate, filterValues.endDate]);
-
-  const exportRawCsv = useCallback(async () => {
-    const station = selectedStations.filter((s) => s !== 'All Stations')[0] || 'All Stations';
-    try {
-      await apiService.exportData({ station, startDate: filterValues.startDate, endDate: filterValues.endDate, series: 'raw' });
-    } catch (err) {
-      alert('Export failed. Please try again.');
-    }
-  }, [selectedStations, filterValues.startDate, filterValues.endDate]);
+  const exportCsv = useCallback(() => runExport({ fmt: 'csv' }), [runExport]);
+  const exportRawCsv = useCallback(() => runExport({ fmt: 'csv', series: 'raw' }), [runExport]);
 
   // Sorted table data
   const sortedTableData = useMemo(() => {
@@ -943,6 +932,7 @@ function Dashboard() {
                 onExportData={exportTable}
                 onExportCsv={exportCsv}
                 onExportRawCsv={isAdmin ? exportRawCsv : undefined}
+                exporting={exporting}
                 isMobile={isMobile}
                 filtersOpen={filtersOpen}
                 setFiltersOpen={setFiltersOpen}
@@ -1069,7 +1059,7 @@ function Dashboard() {
                             </Button>
                           )}
                           {!isGraphFullscreen && resolutionFor(filterValues.startDate, filterValues.endDate) && (
-                            <div className="text-muted small mb-1" data-testid="chart-resolution">
+                            <div className="small mb-1" data-testid="chart-resolution" style={{ color: '#93c5fd', fontSize: '0.8rem' }}>
                               {t('chart.resolution', {
                                 value: t(`chart.res.${resolutionFor(filterValues.startDate, filterValues.endDate)}`),
                               })}

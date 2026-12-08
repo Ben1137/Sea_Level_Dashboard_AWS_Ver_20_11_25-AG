@@ -313,7 +313,7 @@ _EXPORT_SQL = {
         SELECT m."Tab_DateTime", l."Station", CAST(m."Tab_Value_mDepthC1" AS FLOAT) AS "Tab_Value_mDepthC1",
                CAST(m."Tab_Value_monT2m" AS FLOAT) AS "Tab_Value_monT2m"
           FROM "Monitors_effective" m JOIN "Locations" l ON m."Tab_TabularTag" = l."Tab_TabularTag"
-         WHERE (:station = 'All Stations' OR l."Station" = :station)
+         WHERE (:all_stations OR l."Station" = ANY(:stations))
            AND m."Tab_DateTime" >= :start AND m."Tab_DateTime" < :end
          ORDER BY l."Station", m."Tab_DateTime" LIMIT :limit""",
     # Original logger values plus the correction state of each sample (admins only)
@@ -324,60 +324,88 @@ _EXPORT_SQL = {
           FROM "Monitors_info2" m JOIN "Locations" l ON m."Tab_TabularTag" = l."Tab_TabularTag"
           LEFT JOIN "Calibration_Offsets" o
             ON o."Tab_TabularTag" = m."Tab_TabularTag" AND o."Tab_DateTime" = m."Tab_DateTime"
-         WHERE (:station = 'All Stations' OR l."Station" = :station)
+         WHERE (:all_stations OR l."Station" = ANY(:stations))
            AND m."Tab_DateTime" >= :start AND m."Tab_DateTime" < :end
          ORDER BY l."Station", m."Tab_DateTime" LIMIT :limit""",
 }
-EXPORT_MAX_ROWS = int(os.getenv("EXPORT_MAX_ROWS", "600000"))
+EXPORT_MAX_ROWS = int(os.getenv("EXPORT_MAX_ROWS", "600000"))        # in-memory exports (S3 on AWS)
+EXPORT_MAX_DAYS = 400
+# On-prem CSV/Excel downloads stream from a server-side cursor, so they can cover a longer range
+EXPORT_STREAM_MAX_DAYS = int(os.getenv("EXPORT_STREAM_MAX_DAYS", "1100"))
 
 
-def _export_dates(start_date: Optional[str], end_date: Optional[str]):
+def _export_dates(start_date: Optional[str], end_date: Optional[str], max_days: int = EXPORT_MAX_DAYS):
     from datetime import timedelta
     try:
         end = datetime.fromisoformat(end_date[:10]) + timedelta(days=1) if end_date else datetime.now()
         start = datetime.fromisoformat(start_date[:10]) if start_date else end - timedelta(days=7)
     except ValueError:
         raise HTTPException(status_code=400, detail="start_date/end_date must be YYYY-MM-DD")
-    if start >= end or (end - start).days > 400:
-        raise HTTPException(status_code=400, detail="Export range must be 1–400 days")
+    if start >= end or (end - start).days > max_days:
+        raise HTTPException(status_code=400, detail=f"Export range must be 1–{max_days} days")
     return start, end
 
 
 @app.get("/api/export")
-def export(station: str = Query("All Stations", max_length=50),
+def export(station: str = Query("All Stations", max_length=200),
            start_date: Optional[str] = Query(None, max_length=40), end_date: Optional[str] = Query(None, max_length=40),
-           fmt: str = Query("csv", pattern="^(csv|json)$"), series: str = Query("validated", pattern="^(validated|raw)$"),
+           fmt: str = Query("csv", pattern="^(csv|json|xlsx)$"), series: str = Query("validated", pattern="^(validated|raw)$"),
            user: Identity = Depends(current_user)):
-    """Full-resolution CSV/JSON export → S3 presigned URL (AWS) or direct download (on-prem).
+    """Full-resolution (1-minute) CSV / Excel / JSON export, for one or more stations (comma-separated).
 
     series=validated (default): corrected values, deleted samples left out — for reporting.
     series=raw (admins): original logger values with each sample's offset and deleted flag.
+    On-prem, CSV and Excel stream straight from the database (up to EXPORT_STREAM_MAX_DAYS); on AWS the
+    file goes to S3 and the response is a presigned URL (up to 400 days / EXPORT_MAX_ROWS rows).
+    Excel: one sheet per station, split every 1,000,000 rows (the sheet limit).
     """
-    from fastapi.responses import Response
+    from fastapi.responses import Response, StreamingResponse
+    from starlette.background import BackgroundTask
     from sqlalchemy import text
     from shared.database import engine
-    from shared.exports import store
+    from shared import exports
     if series == "raw" and not user.is_admin:
         raise HTTPException(status_code=403, detail="Raw series export is restricted to administrators")
     if engine is None:
         raise HTTPException(status_code=503, detail="Database not available")
-    start, end = _export_dates(start_date, end_date)
+    names = [s.strip() for s in station.split(",") if s.strip()][:6]
+    all_stations = not names or "All Stations" in names
+    label = "all" if all_stations else "_".join(names)
+    streamed = not os.getenv("EXPORTS_BUCKET") and fmt in ("csv", "xlsx")
+    start, end = _export_dates(start_date, end_date, EXPORT_STREAM_MAX_DAYS if streamed else EXPORT_MAX_DAYS)
     end = access.clamp_end_datetime(end, user.tier)
     if start >= end:
         raise HTTPException(status_code=403, detail="Your plan includes data up to today 00:00")
+    params = {"all_stations": all_stations, "stations": names or [""], "start": start, "end": end}
+
+    if streamed:
+        params["limit"] = 100_000_000
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        filename = f"sealevel_{exports.safe_name(label + '_' + series)}_{stamp}.{fmt}"
+        disposition = {"Content-Disposition": f'attachment; filename="{filename}"'}
+        logger.info("export (streamed) stations=%s series=%s fmt=%s range=%s..%s user=%s",
+                    label, series, fmt, start, end, user.sub)
+        rows = exports.iter_query(engine, _EXPORT_SQL[series], params)
+        if fmt == "csv":
+            return StreamingResponse(exports.stream_csv(rows), media_type=exports.MIME["csv"], headers=disposition)
+        cols = next(rows)
+        path = exports.write_xlsx(cols, rows)
+        return FileResponse(path, media_type=exports.XLSX_MIME, filename=filename,
+                            background=BackgroundTask(os.remove, path))
+
+    params["limit"] = EXPORT_MAX_ROWS + 1
     with engine.connect() as conn:
-        res = conn.execute(text(_EXPORT_SQL[series]),
-                           {"station": station, "start": start, "end": end, "limit": EXPORT_MAX_ROWS + 1})
+        res = conn.execute(text(_EXPORT_SQL[series]), params)
         cols = list(res.keys())
-        records = [dict(zip(cols, (str(v) if k == "Tab_DateTime" else v for k, v in zip(cols, row))))
+        records = [dict(zip(cols, (str(v) if k == "Tab_DateTime" and fmt != "xlsx" else v for k, v in zip(cols, row))))
                    for row in res.fetchall()]
     if len(records) > EXPORT_MAX_ROWS:
         raise HTTPException(status_code=413, detail=f"More than {EXPORT_MAX_ROWS} rows — export a shorter range")
-    url, filename, body = store(records, fmt, f"{station}_{series}", user.sub)
-    logger.info("export station=%s series=%s rows=%s fmt=%s user=%s", station, series, len(records), fmt, user.sub)
+    url, filename, body = exports.store(records, fmt, f"{label}_{series}", user.sub)
+    logger.info("export stations=%s series=%s rows=%s fmt=%s user=%s", label, series, len(records), fmt, user.sub)
     if url:
         return {"url": url, "filename": filename, "rows": len(records), "expires_in_seconds": 900}
-    return Response(body, media_type="text/csv" if fmt == "csv" else "application/json",
+    return Response(body, media_type=exports.MIME[fmt],
                     headers={"Content-Disposition": f'attachment; filename="{filename}"'})
 
 
