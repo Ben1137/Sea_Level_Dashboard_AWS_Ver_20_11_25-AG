@@ -1,0 +1,32 @@
+; Copy to config.ini next to push_to_s3.py. Never commit config.ini.
+; No quotes around values - configparser keeps quotes as part of the text.
+
+[postgresql]
+; A read-only login is enough (SELECT on "Monitors_info2"), e.g. sl_aws_sync.
+dbname =
+user =
+password =
+host = localhost
+port = 5432
+
+[push]
+; Every run sends the last lookback_hours; every deep_every_hours it also sends deep_days.
+lookback_hours = 3
+deep_every_hours = 6
+deep_days = 14
+
+; One section per environment that should receive the data.
+; bucket  = the stack output IngestBucketName
+; profile = the AWS CLI profile in %USERPROFILE%\.aws\config that runs aws_signing_helper
+;           (IAM Roles Anywhere) - see docs/aws/S3_PUSH_INGEST.md
+[target dev]
+enabled = true
+bucket = sealevel-ingest-dev-341221860510
+profile = sealevel-ingest-dev
+region = il-central-1
+
+[target stg]
+enabled = false
+bucket = sealevel-ingest-stg-979237820419
+profile = sealevel-ingest-stg
+region = il-central-1

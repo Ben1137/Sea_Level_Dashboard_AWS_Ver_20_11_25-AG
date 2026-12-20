@@ -131,6 +131,24 @@ Parameters:
     Default: 'true'
     Description: "'false' disables the EventBridge schedule and the SyncErrorsAlarm (use in stg when the VPN is not yet available)"
 
+  IngestCaParameterName:
+    Type: String
+    Default: ''
+    Description: "SSM parameter (String) holding the PEM of the CA that signed the on-prem server's certificate, e.g. /sealevel/ingest/ca-cert. Empty = no IAM Roles Anywhere resources yet (the ingest bucket and function are still created)"
+  IngestClientCommonName:
+    Type: String
+    Default: fujitsu-sealevel
+    Description: CN of the on-prem server's certificate; only that certificate may assume the uploader role
+  IngestAllowedCidrs:
+    Type: CommaDelimitedList
+    Default: ''
+    Description: "Public IPs allowed to upload to the ingest bucket (the on-prem server's outbound address, e.g. 85.155.88.90/32). Empty = no IP restriction"
+  IngestAlarmEnabled:
+    Type: String
+    AllowedValues: ['true', 'false']
+    Default: 'false'
+    Description: "'true' alarms when no file has arrived for 15 minutes (turn on once the on-prem push runs)"
+
 Conditions:
   IsProd: !Equals [!Ref Env, prod]
   HasCloudFrontWaf: !Not [!Equals [!Ref CloudFrontWebAclArn, '']]
@@ -140,6 +158,9 @@ Conditions:
   HasBillingSecret: !Not [!Equals [!Ref BillingSecretArn, '']]
   HasCustomDomain: !And [!Not [!Equals [!Ref CustomDomain, '']], !Not [!Equals [!Ref AcmCertificateArn, '']]]
   SyncIsEnabled: !Equals [!Ref SyncEnabled, 'true']
+  HasIngestCa: !Not [!Equals [!Ref IngestCaParameterName, '']]
+  HasIngestCidrs: !Not [!Equals [!Join ['', !Ref IngestAllowedCidrs], '']]
+  IngestAlarmOn: !Equals [!Ref IngestAlarmEnabled, 'true']
 
 Globals:
   Function:
@@ -875,6 +896,123 @@ Resources:
                 - !Sub ${SnapshotBucket.Arn}/snapshot/*
 
   # ---------------------------------------------------------------------------
+  # S3 push ingest — the on-prem server uploads recent rows over HTTPS (443) every minute;
+  # each file is loaded into Aurora (idempotent). No network path from AWS to on-prem.
+  # docs/aws/S3_PUSH_INGEST.md
+  # ---------------------------------------------------------------------------
+  IngestBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub sealevel-ingest-${Env}-${AWS::AccountId}
+      PublicAccessBlockConfiguration: { BlockPublicAcls: true, BlockPublicPolicy: true, IgnorePublicAcls: true, RestrictPublicBuckets: true }
+      BucketEncryption: { ServerSideEncryptionConfiguration: [{ ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 } }] }
+      OwnershipControls: { Rules: [{ ObjectOwnership: BucketOwnerEnforced }] }
+      LifecycleConfiguration:
+        Rules: [{ Id: expire-incoming, Status: Enabled, Prefix: incoming/, ExpirationInDays: 7 }]
+
+  IngestBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref IngestBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: TlsOnly
+            Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource: [!GetAtt IngestBucket.Arn, !Sub '${IngestBucket.Arn}/*']
+            Condition: { Bool: { 'aws:SecureTransport': 'false' } }
+          - !If
+            - HasIngestCidrs
+            - Sid: UploadsOnlyFromOnPrem
+              Effect: Deny
+              Principal: '*'
+              Action: 's3:PutObject'
+              Resource: !Sub '${IngestBucket.Arn}/*'
+              Condition: { NotIpAddress: { 'aws:SourceIp': !Ref IngestAllowedCidrs } }
+            - !Ref AWS::NoValue
+
+  IngestFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Description: Loads each file the on-prem server pushes to IngestBucket into Aurora (skips rows it already has)
+      PackageType: Image
+      ImageUri: !Ref ImageUri
+      ImageConfig: { Command: [lambdas.ingest_s3.main.handler] }
+      MemorySize: 512
+      Timeout: 300
+      LoggingConfig: { LogGroup: !Ref IngestLogGroup }
+      ReservedConcurrentExecutions: 2
+      VpcConfig: { SecurityGroupIds: [!Ref LambdaSecurityGroup], SubnetIds: !Ref PrivateSubnetIds }
+      Environment:
+        Variables:
+          DB_SECRET_ARN: !Ref SyncSecret
+      Policies:
+        - AWSSecretsManagerGetSecretValuePolicy: { SecretArn: !Ref SyncSecret }
+        - Statement:
+            - Effect: Allow
+              Action: [s3:GetObject]
+              Resource: !Sub arn:aws:s3:::sealevel-ingest-${Env}-${AWS::AccountId}/incoming/*
+      Events:
+        NewFile:
+          Type: S3
+          Properties:
+            Bucket: !Ref IngestBucket
+            Events: s3:ObjectCreated:*
+            Filter:
+              S3Key:
+                Rules:
+                  - { Name: prefix, Value: incoming/ }
+                  - { Name: suffix, Value: .csv.gz }
+
+  # IAM Roles Anywhere: the on-prem server trades its X.509 certificate for 1-hour credentials
+  # that can only PutObject under incoming/. No long-lived AWS keys on the server.
+  IngestTrustAnchor:
+    Type: AWS::RolesAnywhere::TrustAnchor
+    Condition: HasIngestCa
+    Properties:
+      Name: !Sub sealevel-ingest-${Env}
+      Enabled: true
+      Source:
+        SourceType: CERTIFICATE_BUNDLE
+        SourceData:
+          X509CertificateData: !Sub '{{resolve:ssm:${IngestCaParameterName}}}'
+
+  IngestUploaderRole:
+    Type: AWS::IAM::Role
+    Condition: HasIngestCa
+    Properties:
+      Description: On-prem server (IAM Roles Anywhere) - upload files to the ingest bucket only
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: rolesanywhere.amazonaws.com }
+            Action: [sts:AssumeRole, sts:TagSession, sts:SetSourceIdentity]
+            Condition:
+              ArnEquals: { 'aws:SourceArn': !GetAtt IngestTrustAnchor.TrustAnchorArn }
+              StringEquals: { 'aws:PrincipalTag/x509Subject/CN': !Ref IngestClientCommonName }
+      Policies:
+        - PolicyName: put-incoming
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: s3:PutObject
+                Resource: !Sub '${IngestBucket.Arn}/incoming/*'
+
+  IngestProfile:
+    Type: AWS::RolesAnywhere::Profile
+    Condition: HasIngestCa
+    Properties:
+      Name: !Sub sealevel-ingest-${Env}
+      Enabled: true
+      DurationSeconds: 3600
+      RoleArns: [!GetAtt IngestUploaderRole.Arn]
+
+  # ---------------------------------------------------------------------------
   # Frontend: S3 + CloudFront
   # ---------------------------------------------------------------------------
   FrontendBucket:
@@ -1059,6 +1197,12 @@ Resources:
       LogGroupName: !Sub /sealevel/${Env}/lambda/importsnapshot
       RetentionInDays: !Ref LogRetentionDays
 
+  IngestLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /sealevel/${Env}/lambda/ingest
+      RetentionInDays: !Ref LogRetentionDays
+
   AlarmTopic:
     Type: AWS::SNS::Topic
     Properties:
@@ -1230,6 +1374,38 @@ Resources:
       TreatMissingData: notBreaching
       AlarmActions: [!Ref AlarmTopic]
 
+  IngestErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: Ingest of on-prem files into Aurora failing
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions: [{ Name: FunctionName, Value: !Ref IngestFunction }]
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 2
+      Threshold: 3
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlarmTopic]
+
+  IngestStaleAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Condition: IngestAlarmOn
+    Properties:
+      AlarmDescription: No file from the on-prem server for 15 minutes (push stopped, server or network down, or no new station data)
+      Namespace: AWS/Lambda
+      MetricName: Invocations
+      Dimensions: [{ Name: FunctionName, Value: !Ref IngestFunction }]
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 3
+      Threshold: 1
+      ComparisonOperator: LessThanThreshold
+      TreatMissingData: breaching
+      AlarmActions: [!Ref AlarmTopic]
+      OKActions: [!Ref AlarmTopic]
+
   ReportsDeadLetterQueue:
     Type: AWS::SQS::Queue
     Properties:
@@ -1306,3 +1482,15 @@ Outputs:
   ImportSnapshotFunctionName:
     Description: Invoke manually (one file per call) — see docs/aws/SNAPSHOT_IMPORT.md
     Value: !Ref ImportSnapshotFunction
+  IngestBucketName:
+    Description: Bucket the on-prem push uploads to (config.ini bucket =)
+    Value: !Ref IngestBucket
+  IngestTrustAnchorArn:
+    Condition: HasIngestCa
+    Value: !GetAtt IngestTrustAnchor.TrustAnchorArn
+  IngestProfileArn:
+    Condition: HasIngestCa
+    Value: !GetAtt IngestProfile.ProfileArn
+  IngestRoleArn:
+    Condition: HasIngestCa
+    Value: !GetAtt IngestUploaderRole.Arn
