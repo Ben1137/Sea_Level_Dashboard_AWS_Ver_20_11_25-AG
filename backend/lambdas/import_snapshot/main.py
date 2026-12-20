@@ -111,8 +111,15 @@ def handler(event, context):
     key = event.get("key")
     if not key:
         raise ValueError("event must contain 'key'")
+    return import_object(os.environ["SNAPSHOT_BUCKET"], key)
 
-    bucket = os.environ["SNAPSHOT_BUCKET"]
+
+def import_object(bucket: str, key: str) -> dict:
+    """
+    Load one gzipped CSV (header row = column names) from s3://bucket/key into the table
+    named in the key path. Idempotent: rows that already exist are skipped.
+    Shared by the manual snapshot import and the S3 push ingest (lambdas/ingest_s3).
+    """
     table = _table_from_key(key)
     conflict_cols = _CONFLICT_COLS[table]
 

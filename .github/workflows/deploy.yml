@@ -66,5 +66,9 @@ jobs:
           PRIVATE_ROUTE_TABLE_IDS=${{ vars.PRIVATE_ROUTE_TABLE_IDS }}
           ACM_CERTIFICATE_ARN=${{ vars.ACM_CERTIFICATE_ARN }}
           SYNC_ENABLED=${{ vars.SYNC_ENABLED || 'true' }}
+          INGEST_CA_PARAMETER=${{ vars.INGEST_CA_PARAMETER }}
+          INGEST_CLIENT_CN=${{ vars.INGEST_CLIENT_CN }}
+          INGEST_ALLOWED_CIDRS=${{ vars.INGEST_ALLOWED_CIDRS }}
+          INGEST_ALARM_ENABLED=${{ vars.INGEST_ALARM_ENABLED || 'false' }}
           PARAMS
       - run: scripts/deploy.sh ${{ inputs.env }} /tmp/params.env

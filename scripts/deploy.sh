@@ -100,6 +100,10 @@ _param CreateVpcEndpoints "${CREATE_VPC_ENDPOINTS:-true}"
 _param PrivateRouteTableIds "${PRIVATE_ROUTE_TABLE_IDS:-}"
 _param SyncEnabled        "${SYNC_ENABLED:-true}"
 _param LogRetentionDays   "${LOG_RETENTION_DAYS:-90}"
+_param IngestCaParameterName "${INGEST_CA_PARAMETER:-}"
+_param IngestClientCommonName "${INGEST_CLIENT_CN:-}"
+_param IngestAllowedCidrs "${INGEST_ALLOWED_CIDRS:-}"
+_param IngestAlarmEnabled "${INGEST_ALARM_ENABLED:-false}"
 # prod: canary (10% for 5 min, automatic rollback on the function alarm); dev/stg: all at once
 if [ "$ENV" = "prod" ]; then _param DeploymentType "${DEPLOYMENT_TYPE:-Canary10Percent5Minutes}"; else _param DeploymentType "${DEPLOYMENT_TYPE:-AllAtOnce}"; fi
 # Cost allocation tags, propagated by CloudFormation to every resource that supports tags
