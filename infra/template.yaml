@@ -847,6 +847,9 @@ Resources:
       Environment:
         Variables:
           MASTER_SECRET_ARN: !GetAtt AuroraCluster.MasterUserSecret.SecretArn
+          DB_HOST: !GetAtt AuroraCluster.Endpoint.Address
+          DB_PORT: !GetAtt AuroraCluster.Endpoint.Port
+          DB_NAME: !Ref DBName
           READER_SECRET_ARN: !Ref ReaderSecret
           CALIBRATOR_SECRET_ARN: !Ref CalibratorSecret
           SYNC_SECRET_ARN: !Ref SyncSecret
