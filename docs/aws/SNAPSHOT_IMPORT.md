@@ -224,6 +224,6 @@ from `SYNC_START_DATE` onward.
 
 ## After the import: keep the data current
 
-The snapshot stops at the export time. The on-prem server then pushes new rows every minute
-over HTTPS (no VPN needed) - and fills the gap since the export once with
-`push_to_s3.py --since <export date>`. See [S3_PUSH_INGEST.md](S3_PUSH_INGEST.md).
+The snapshot stops at the export time. From then on AWS pulls new rows from the on-prem API every minute
+(reverse API) and fills the gap since the export once with `{"since": "<export date>"}`.
+See [ONPREM_PULL.md](ONPREM_PULL.md).

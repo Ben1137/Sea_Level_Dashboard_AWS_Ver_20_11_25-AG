@@ -21,7 +21,7 @@ logger.setLevel(logging.INFO)
 
 MIGRATIONS = Path(__file__).resolve().parents[2] / "migrations"
 ORDER = ["000_base_schema.sql", "add_performance_indexes.sql", "003_calibration_layer.sql", "004_app_roles.sql",
-         "005_annual_sea_level.sql"]
+         "005_annual_sea_level.sql", "006_sync_offsets.sql"]
 USERS = {"READER_SECRET_ARN": "sealevel_reader", "CALIBRATOR_SECRET_ARN": "sealevel_calibrator",
          "SYNC_SECRET_ARN": "sealevel_sync"}
 

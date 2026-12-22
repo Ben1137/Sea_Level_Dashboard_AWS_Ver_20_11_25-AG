@@ -104,6 +104,11 @@ _param IngestCaParameterName "${INGEST_CA_PARAMETER:-}"
 _param IngestClientCommonName "${INGEST_CLIENT_CN:-}"
 _param IngestAllowedCidrs "${INGEST_ALLOWED_CIDRS:-}"
 _param IngestAlarmEnabled "${INGEST_ALARM_ENABLED:-false}"
+_param OnPremPullEnabled  "${ONPREM_PULL_ENABLED:-false}"
+_param CalibrationReadOnly "${CALIBRATION_READONLY:-true}"
+_param OnPremApiUrl       "${ONPREM_API_URL:-}"
+_param OnPremApiCidr      "${ONPREM_API_CIDR:-}"
+_param OnPremApiPort      "${ONPREM_API_PORT:-}"
 # prod: canary (10% for 5 min, automatic rollback on the function alarm); dev/stg: all at once
 if [ "$ENV" = "prod" ]; then _param DeploymentType "${DEPLOYMENT_TYPE:-Canary10Percent5Minutes}"; else _param DeploymentType "${DEPLOYMENT_TYPE:-AllAtOnce}"; fi
 # Cost allocation tags, propagated by CloudFormation to every resource that supports tags

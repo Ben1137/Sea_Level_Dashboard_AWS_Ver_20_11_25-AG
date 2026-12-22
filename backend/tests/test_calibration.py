@@ -326,3 +326,14 @@ def test_manual_values_table_edit(cal):
 ])
 def test_editor_validation(cal, extra):
     assert call(cal.lambda_handler_preview, {**EDIT_WIN, **extra})[0] == 400
+
+
+def test_readonly_blocks_commit_and_revert_but_not_preview(cal, monkeypatch):
+    """CALIBRATION_READONLY=true on AWS while the on-prem server is where corrections are made."""
+    monkeypatch.setenv("CALIBRATION_READONLY", "true")
+    before = value(cal)
+    status, body = call(cal.lambda_handler_commit, {**WINDOW, "offset": -0.2, "request_id": rid()})
+    assert status == 409 and "on-prem" in body["error"]
+    assert call(cal.lambda_handler_revert, {"station": "Haifa", "request_id": rid()})[0] == 409
+    assert value(cal) == pytest.approx(before)
+    assert call(cal.lambda_handler_preview, {**WINDOW, "offset": -0.2})[0] == 200
