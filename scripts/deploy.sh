@@ -135,7 +135,7 @@ echo "▶ frontend"
   REACT_APP_COGNITO_DOMAIN="$(out CognitoDomain)" \
   REACT_APP_COGNITO_CLIENT_ID="$(out UserPoolClientId)" \
   REACT_APP_UPGRADE_URL="${UPGRADE_URL:-}" \
-  GENERATE_SOURCEMAP=false npm run build
+  CI=false GENERATE_SOURCEMAP=false npm run build
 )
 BUCKET="$(out FrontendBucketName)"
 # Hashed assets: cache forever. index.html / service worker / manifest: always revalidate.
