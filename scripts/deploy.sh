@@ -149,10 +149,34 @@ done
 aws cloudfront create-invalidation --distribution-id "$(out DistributionId)" --paths "/index.html" "/" >/dev/null
 
 # --- 5. Smoke test -----------------------------------------------------------
+# 5a. Call the API Lambda directly (AWS API, not the internet). The Landing Zone's Firewall Manager WAF
+#     on CloudFront only admits allow-listed IPs, so a GitHub runner cannot reach the public URL.
+echo "> smoke test: API Lambda $(out ApiFunctionName)"
+cat > /tmp/health-event.json <<'JSON'
+{"resource":"/{proxy+}","path":"/api/health","httpMethod":"GET","headers":{"Host":"smoke-test"},
+ "multiValueHeaders":{"Host":["smoke-test"]},"queryStringParameters":null,"multiValueQueryStringParameters":null,
+ "pathParameters":{"proxy":"api/health"},"requestContext":{"resourcePath":"/{proxy+}","httpMethod":"GET",
+ "path":"/prod/api/health","stage":"prod","requestId":"smoke-test","identity":{"sourceIp":"127.0.0.1"}},
+ "body":null,"isBase64Encoded":false}
+JSON
+aws lambda invoke --function-name "$(out ApiFunctionName)" --region "$REGION" --cli-binary-format raw-in-base64-out \
+  --payload file:///tmp/health-event.json /tmp/health.json >/dev/null
+jq -r '.body // .' /tmp/health.json; echo
+jq -e '.statusCode == 200' /tmp/health.json >/dev/null || { echo "ERROR: /api/health via Lambda failed"; exit 1; }
+[ "$(jq -r '.body | fromjson | .database' /tmp/health.json)" = "ok" ] || echo "WARNING: API is up but the database check is not ok"
+
+# 5b. Public URL through CloudFront. A WAF block page (403 "Request blocked") means this runner's IP
+#     is not allow-listed: warn and skip. Anything else that is not the expected answer fails the deploy.
 SITE="https://$(out CloudFrontDomainName)"   # works before the custom domain's DNS is in place
-echo "▶ smoke test ${SITE}"
-curl -fsS "${SITE}/api/health" && echo
-code="$(curl -s -o /dev/null -w '%{http_code}' "${SITE}/api/stations")"
-[ "$code" = "401" ] || { echo "✖ /api/stations should require sign-in, got ${code}"; exit 1; }
+echo "> smoke test: ${SITE}"
+code="$(curl -s -o /tmp/site-health.out -w '%{http_code}' "${SITE}/api/health")"
+if [ "$code" = "200" ]; then
+  code="$(curl -s -o /dev/null -w '%{http_code}' "${SITE}/api/stations")"
+  [ "$code" = "401" ] || { echo "ERROR: /api/stations should require sign-in, got ${code}"; exit 1; }
+elif [ "$code" = "403" ] && grep -q "Request blocked" /tmp/site-health.out; then
+  echo "WARNING: the CloudFront WAF blocks this runner's IP (Landing Zone allow-list) - public URL checks skipped"
+else
+  echo "ERROR: ${SITE}/api/health returned ${code}"; exit 1
+fi
 echo "✔ deployed: $(out SiteUrl)  (CloudFront: ${SITE})"
 echo "  Google OAuth redirect URI: $(out GoogleRedirectUri)"
