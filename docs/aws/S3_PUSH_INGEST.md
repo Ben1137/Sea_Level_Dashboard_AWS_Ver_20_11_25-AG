@@ -1,5 +1,9 @@
 # S3 push ingest — on-prem → AWS over HTTPS (port 443)
 
+> **Not used (Dec 2026).** The agreed design is the reverse API: AWS pulls from the on-prem API —
+> see [ONPREM_PULL.md](ONPREM_PULL.md). This push path stays in the repo as an alternative; its Roles
+> Anywhere resources are only created when `INGEST_CA_PARAMETER` is set.
+
 The on-prem server (FUJITSU, geodesy network) has no network path to AWS. Instead of AWS
 pulling from it, the server **pushes**: every minute it uploads a small gzipped CSV of recent
 `Monitors_info2` rows to an S3 bucket over HTTPS (443, outbound only). Each upload triggers a

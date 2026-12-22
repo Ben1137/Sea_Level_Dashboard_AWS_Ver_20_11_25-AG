@@ -149,6 +149,29 @@ Parameters:
     Default: 'false'
     Description: "'true' alarms when no file has arrived for 15 minutes (turn on once the on-prem push runs)"
 
+  CalibrationReadOnly:
+    Type: String
+    AllowedValues: ['true', 'false']
+    Default: 'true'
+    Description: "'true' during the move to AWS: corrections are made on the on-prem server and mirrored hourly, so the AWS editor only reads. 'false' at cutover, when AWS becomes the source"
+  OnPremPullEnabled:
+    Type: String
+    AllowedValues: ['true', 'false']
+    Default: 'false'
+    Description: "'true' turns on the reverse-API pull: every minute PullOnPremFunction reads new rows from the on-prem API and loads them into Aurora (needs Landing Zone egress to OnPremApiCidr:OnPremApiPort)"
+  OnPremApiUrl:
+    Type: String
+    Default: 'http://85.155.88.90:30887'
+    Description: Base URL of the on-prem API (https://... once the server has a certificate)
+  OnPremApiCidr:
+    Type: String
+    Default: 85.155.88.90/32
+    Description: Public address of the on-prem API, for the Lambda security group egress rule
+  OnPremApiPort:
+    Type: Number
+    Default: 30887
+    Description: TCP port of the on-prem API (443 once it serves HTTPS)
+
 Conditions:
   IsProd: !Equals [!Ref Env, prod]
   HasCloudFrontWaf: !Not [!Equals [!Ref CloudFrontWebAclArn, '']]
@@ -161,6 +184,7 @@ Conditions:
   HasIngestCa: !Not [!Equals [!Ref IngestCaParameterName, '']]
   HasIngestCidrs: !Not [!Equals [!Join ['', !Ref IngestAllowedCidrs], '']]
   IngestAlarmOn: !Equals [!Ref IngestAlarmEnabled, 'true']
+  PullIsEnabled: !Equals [!Ref OnPremPullEnabled, 'true']
 
 Globals:
   Function:
@@ -192,6 +216,7 @@ Resources:
       SecurityGroupEgress:
         - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0, Description: AWS APIs (endpoints or egress) }
         - { IpProtocol: tcp, FromPort: !Ref OnPremDbPort, ToPort: !Ref OnPremDbPort, CidrIp: !Ref OnPremCidr, Description: On-prem PostgreSQL }
+        - { IpProtocol: tcp, FromPort: !Ref OnPremApiPort, ToPort: !Ref OnPremApiPort, CidrIp: !Ref OnPremApiCidr, Description: On-prem API (reverse-API pull) }
 
   # Endpoints so the Lambdas reach AWS services without internet egress (CreateVpcEndpoints=true)
   EndpointSecurityGroup:
@@ -796,6 +821,7 @@ Resources:
         Variables:
           DB_SECRET_ARN: !Ref CalibratorSecret
           CALIBRATION_ENABLED: 'true'
+          CALIBRATION_READONLY: !Ref CalibrationReadOnly
       Policies:
         - AWSSecretsManagerGetSecretValuePolicy: { SecretArn: !Ref CalibratorSecret }
       Events:
@@ -968,6 +994,58 @@ Resources:
                 Rules:
                   - { Name: prefix, Value: incoming/ }
                   - { Name: suffix, Value: .csv.gz }
+
+  # Reverse API: AWS pulls new rows from the on-prem server's API every minute.
+  # The token is generated here; copy it once into SYNC_API_TOKEN in the on-prem .env (docs/aws/ONPREM_PULL.md).
+  PullTokenSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Description: Shared token for the on-prem sync API (GET /api/sync/monitors_info2, header X-Sync-Token)
+      GenerateSecretString:
+        SecretStringTemplate: '{}'
+        GenerateStringKey: token
+        PasswordLength: 48
+        ExcludePunctuation: true
+
+  PullOnPremFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Description: Reverse API - pulls Monitors_info2 rows (every minute) and the Calibration_Offsets table (hourly) from the on-prem API into Aurora
+      PackageType: Image
+      ImageUri: !Ref ImageUri
+      ImageConfig: { Command: [lambdas.pull_onprem.main.handler] }
+      MemorySize: 512
+      Timeout: 900           # scheduled runs take seconds; a manual {"since": ...} catch-up can take minutes
+      LoggingConfig: { LogGroup: !Ref PullLogGroup }
+      # No reserved concurrency: overlapping runs are harmless (ON CONFLICT DO NOTHING)
+      VpcConfig: { SecurityGroupIds: [!Ref LambdaSecurityGroup], SubnetIds: !Ref PrivateSubnetIds }
+      Environment:
+        Variables:
+          DB_SECRET_ARN: !Ref SyncSecret
+          PULL_TOKEN_SECRET_ARN: !Ref PullTokenSecret
+          ONPREM_API_URL: !Ref OnPremApiUrl
+      Policies:
+        - AWSSecretsManagerGetSecretValuePolicy: { SecretArn: !Ref SyncSecret }
+        - AWSSecretsManagerGetSecretValuePolicy: { SecretArn: !Ref PullTokenSecret }
+      Events:
+        EveryMinute:
+          Type: Schedule
+          Properties:
+            Schedule: rate(1 minute)
+            Input: '{"hours": 3}'
+            Enabled: !If [PullIsEnabled, true, false]
+        Every6Hours:
+          Type: Schedule
+          Properties:
+            Schedule: rate(6 hours)
+            Input: '{"hours": 336}'
+            Enabled: !If [PullIsEnabled, true, false]
+        HourlyOffsets:
+          Type: Schedule
+          Properties:
+            Schedule: rate(1 hour)
+            Input: '{"offsets": true}'
+            Enabled: !If [PullIsEnabled, true, false]
 
   # IAM Roles Anywhere: the on-prem server trades its X.509 certificate for 1-hour credentials
   # that can only PutObject under incoming/. No long-lived AWS keys on the server.
@@ -1206,6 +1284,12 @@ Resources:
       LogGroupName: !Sub /sealevel/${Env}/lambda/ingest
       RetentionInDays: !Ref LogRetentionDays
 
+  PullLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /sealevel/${Env}/lambda/pull
+      RetentionInDays: !Ref LogRetentionDays
+
   AlarmTopic:
     Type: AWS::SNS::Topic
     Properties:
@@ -1409,6 +1493,23 @@ Resources:
       AlarmActions: [!Ref AlarmTopic]
       OKActions: [!Ref AlarmTopic]
 
+  PullErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Condition: PullIsEnabled
+    Properties:
+      AlarmDescription: Reverse-API pull from the on-prem server failing (server or Landing Zone egress down, token mismatch)
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions: [{ Name: FunctionName, Value: !Ref PullOnPremFunction }]
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 3
+      Threshold: 3
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlarmTopic]
+      OKActions: [!Ref AlarmTopic]
+
   ReportsDeadLetterQueue:
     Type: AWS::SQS::Queue
     Properties:
@@ -1488,6 +1589,12 @@ Outputs:
   ImportSnapshotFunctionName:
     Description: Invoke manually (one file per call) — see docs/aws/SNAPSHOT_IMPORT.md
     Value: !Ref ImportSnapshotFunction
+  PullOnPremFunctionName:
+    Description: Reverse-API pull; invoke with {"since":"2026-12-02"} for a catch-up
+    Value: !Ref PullOnPremFunction
+  PullTokenSecretArn:
+    Description: Token for SYNC_API_TOKEN in the on-prem .env
+    Value: !Ref PullTokenSecret
   IngestBucketName:
     Description: Bucket the on-prem push uploads to (config.ini bucket =)
     Value: !Ref IngestBucket

@@ -70,5 +70,10 @@ jobs:
           INGEST_CLIENT_CN=${{ vars.INGEST_CLIENT_CN }}
           INGEST_ALLOWED_CIDRS=${{ vars.INGEST_ALLOWED_CIDRS }}
           INGEST_ALARM_ENABLED=${{ vars.INGEST_ALARM_ENABLED || 'false' }}
+          ONPREM_PULL_ENABLED=${{ vars.ONPREM_PULL_ENABLED || 'false' }}
+          CALIBRATION_READONLY=${{ vars.CALIBRATION_READONLY || 'true' }}
+          ONPREM_API_URL=${{ vars.ONPREM_API_URL }}
+          ONPREM_API_CIDR=${{ vars.ONPREM_API_CIDR }}
+          ONPREM_API_PORT=${{ vars.ONPREM_API_PORT }}
           PARAMS
       - run: scripts/deploy.sh ${{ inputs.env }} /tmp/params.env
