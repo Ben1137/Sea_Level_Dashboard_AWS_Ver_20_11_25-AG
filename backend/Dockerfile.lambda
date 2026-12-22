@@ -19,5 +19,16 @@ COPY migrations/ ${LAMBDA_TASK_ROOT}/migrations/
 COPY reports/ ${LAMBDA_TASK_ROOT}/reports/
 ENV MPLCONFIGDIR=/tmp/matplotlib
 
+# The Landing Zone inspects HTTPS between our VPCs and the central VPC endpoints
+# (Broadcom/BlueCoat cloud proxy) and re-signs it with its own root CA.
+# Trust bundle = the public CAs from certifi + every PEM in certs/.
+# boto3 reads AWS_CA_BUNDLE; requests reads REQUESTS_CA_BUNDLE; the ssl module reads SSL_CERT_FILE.
+COPY certs/ /opt/certs/
+RUN { cat "$(python3 -c "import certifi;print(certifi.where())")"; for f in /opt/certs/*.pem; do cat "$f"; echo; done; } > /opt/ca-bundle.pem \
+ && python3 -c "import ssl; c=ssl.create_default_context(cafile='/opt/ca-bundle.pem'); assert any(x['subject'][-1][0][1]=='Cloud Services Root CA' for x in c.get_ca_certs()), 'inspection CA missing'"
+ENV AWS_CA_BUNDLE=/opt/ca-bundle.pem \
+    REQUESTS_CA_BUNDLE=/opt/ca-bundle.pem \
+    SSL_CERT_FILE=/opt/ca-bundle.pem
+
 # Default; each function overrides ImageConfig.Command in infra/template.yaml
 CMD ["lambda_entry.api_handler"]

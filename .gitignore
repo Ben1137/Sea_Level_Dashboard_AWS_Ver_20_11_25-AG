@@ -225,3 +225,6 @@ reports_output/
 
 # on-prem DB sync credentials
 scripts/onprem/db_sync/config.ini
+
+# Public root CAs trusted by the Lambda image (no private keys here)
+!backend/certs/*.pem
