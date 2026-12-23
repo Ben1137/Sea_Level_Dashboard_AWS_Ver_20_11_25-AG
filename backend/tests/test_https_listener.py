@@ -130,6 +130,7 @@ def _stop(servers, thread):
 
 
 def test_http_and_https_together(tmp_path):
+    pytest.importorskip("uvicorn")  # on-prem only; CI installs it explicitly
     cert, key = _self_signed(tmp_path)
     http_port, https_port = _free_port(), _free_port()
     https = hl.https_settings({"SSL_CERTFILE": cert, "SSL_KEYFILE": key, "HTTPS_PORT": str(https_port)})
@@ -150,6 +151,7 @@ def test_http_and_https_together(tmp_path):
 
 
 def test_busy_https_port_keeps_http_running(tmp_path):
+    pytest.importorskip("uvicorn")  # on-prem only; CI installs it explicitly
     cert, key = _self_signed(tmp_path)
     http_port = _free_port()
     blocker = socket.socket()
