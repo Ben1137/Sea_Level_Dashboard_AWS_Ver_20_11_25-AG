@@ -161,16 +161,16 @@ Parameters:
     Description: "'true' turns on the reverse-API pull: every minute PullOnPremFunction reads new rows from the on-prem API and loads them into Aurora (needs Landing Zone egress to OnPremApiCidr:OnPremApiPort)"
   OnPremApiUrl:
     Type: String
-    Default: 'http://85.155.88.90:30887'
-    Description: Base URL of the on-prem API (https://... once the server has a certificate)
+    Default: 'https://api.mapisealevel.gov.il'
+    Description: Base URL of the on-prem API (standard ports only, agreed with Ori; http://api.mapisealevel.gov.il if port 80 is allowed before the certificate exists)
   OnPremApiCidr:
     Type: String
     Default: 85.155.88.90/32
     Description: Public address of the on-prem API, for the Lambda security group egress rule
   OnPremApiPort:
     Type: Number
-    Default: 30887
-    Description: TCP port of the on-prem API (443 once it serves HTTPS)
+    Default: 443
+    Description: TCP port of the on-prem API (443; 80 only as a temporary step before the certificate)
 
 Conditions:
   IsProd: !Equals [!Ref Env, prod]

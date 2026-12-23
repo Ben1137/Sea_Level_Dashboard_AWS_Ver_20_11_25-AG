@@ -15,7 +15,7 @@ Events (infra/template.yaml):
                                      the AWS calibration editor is read-only (CALIBRATION_READONLY).
 
 Environment:
-  ONPREM_API_URL         e.g. http://85.155.88.90:30887 (https://... once the server has a certificate)
+  ONPREM_API_URL         https://api.mapisealevel.gov.il (the on-prem server's HTTPS listener, port 443)
   PULL_TOKEN_SECRET_ARN  Secrets Manager secret {"token": "..."}: the same value as SYNC_API_TOKEN on-prem
   DB_SECRET_ARN          Aurora sync user (INSERT on the replica tables)
   PULL_HTTP_TIMEOUT      seconds per request (default 120)

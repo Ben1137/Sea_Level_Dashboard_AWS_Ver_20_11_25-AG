@@ -1,0 +1,106 @@
+SEA LEVEL DASHBOARD - DOMAINS, CERTIFICATES, DNS
+דומיינים, תעודות ורשומות DNS - לעדכן לפי התקדמות הפרויקט
+Last updated: 2026-12-23
+(No secrets in this file. Tokens and passwords stay in Secrets Manager / backend\.env.)
+
+==========================================================================================
+1. ENVIRONMENTS
+==========================================================================================
+Env   Account        CLI profile   Site domain                  Stack          Status
+----  -------------  ------------  ---------------------------  -------------  ----------------
+dev   341221860510   miflas-dev    dev.mapisealevel.gov.il      sealevel-dev   deployed
+stg   979237820419   miflas-stg    stg.mapisealevel.gov.il      sealevel-stg   not deployed yet
+prod  758645618861   miflas-prod   www.mapisealevel.gov.il      sealevel-prod  not deployed yet
+
+Region: il-central-1 (CloudFront certificates: us-east-1)
+Do NOT touch: M-Mapi-SeaLevel-Prod (524496305529), M-Mapi-SeaLevel-Stage (262510459973)
+
+==========================================================================================
+2. ACM CERTIFICATES (us-east-1, for CloudFront) -> GitHub variable ACM_CERTIFICATE_ARN
+==========================================================================================
+dev   dev.mapisealevel.gov.il
+      arn:aws:acm:us-east-1:341221860510:certificate/7a7c2532-67ee-4c0a-a52d-8ed40f916c0f
+      Status: PENDING_VALIDATION (requested 2026-12-23)
+
+stg   stg.mapisealevel.gov.il
+      arn:aws:acm:us-east-1:979237820419:certificate/4e875440-cb7b-4b44-8aac-6dfb6619393f
+      Status: PENDING_VALIDATION (requested 2026-12-23)
+
+prod  www.mapisealevel.gov.il
+      arn:aws:acm:us-east-1:758645618861:certificate/b75db0b6-c9a1-4b4f-9889-11bd6cdcca40
+      Status: PENDING_VALIDATION (requested 2026-12-23)
+
+==========================================================================================
+3. DNS RECORDS (added by Ori)
+==========================================================================================
+3a. Certificate validation (permanent - keep them, ACM renews with them)
+    Sent to Ori: 2026-12-23   Added: ____
+
+_a8b111c0dfd44db845aa9e03ce4fa547.dev.mapisealevel.gov.il.  CNAME  _d5ac38ec96c05a07d16c24d30fafcd85.wzccmgtwzk.acm-validations.aws.
+_e200877f664bdcec1c38edb3cfe0fbad.stg.mapisealevel.gov.il.  CNAME  _6acc99361c0b0bdaf87e91d0dc922930.wzccmgtwzk.acm-validations.aws.
+_06d03874624e8da9c8784ffe55bac8b2.www.mapisealevel.gov.il.  CNAME  _e1ac340661a0f9cac0da80bc32451d86.wzccmgtwzk.acm-validations.aws.
+
+3b. Site (CNAME -> CloudFront)
+dev.mapisealevel.gov.il   CNAME  d1bw9tf0u39yla.cloudfront.net    sent 2026-12-23   added: ____
+stg.mapisealevel.gov.il   CNAME  (after stg deploy)               sent: ____        added: ____
+www.mapisealevel.gov.il   CNAME  (after prod deploy)              sent: ____        added: ____
+
+3c. On-prem server API (reverse API: AWS pulls from the server)
+api.mapisealevel.gov.il   A      85.155.88.90                     sent 2026-12-23   added: ____
+
+==========================================================================================
+4. CLOUDFRONT
+==========================================================================================
+dev   distribution ENMGOEF45UIAN   d1bw9tf0u39yla.cloudfront.net
+stg   (after deploy)
+prod  (after deploy)
+
+LZ Firewall Manager WAF blocks the site from outside until the LZ team excludes the
+distribution from lz_allow_ipv4/ipv6_global (requested for dev ENMGOEF45UIAN).
+
+==========================================================================================
+5. ON-PREM SERVER (FUJITSU)
+==========================================================================================
+Public IP            85.155.88.90
+API (dashboard)      30886 (HTTP)  - internal and current users
+Static site          30887 (node)  - serves index.html for unknown paths (200), not a leak
+HTTPS for AWS        443 -> api.mapisealevel.gov.il, only /api/sync/* and /api/health
+                     (backend\.env: SSL_CERTFILE, SSL_KEYFILE, HTTPS_PORT=443)
+SSL certificate for api.mapisealevel.gov.il: from Ori - requested 2026-12-23, received: ____
+Router forward 443 -> FUJITSU:443: requested 2026-12-23, done: ____
+Ports agreed with Ori: standard ports only (443; 80 only if Ori allows it before the certificate)
+
+==========================================================================================
+6. GITHUB VARIABLES PER ENVIRONMENT (set when the item above is ready)
+==========================================================================================
+After the site certificate is ISSUED:
+  gh variable set CUSTOM_DOMAIN       --env dev --body "dev.mapisealevel.gov.il"
+  gh variable set ACM_CERTIFICATE_ARN --env dev --body "arn:aws:acm:us-east-1:341221860510:certificate/7a7c2532-67ee-4c0a-a52d-8ed40f916c0f"
+  (stg / prod: same with their domain and ARN) -> then Deploy
+
+After api.mapisealevel.gov.il works on 443 and the LZ egress is open:
+  gh variable set ONPREM_API_URL      --env dev --body "https://api.mapisealevel.gov.il"
+  gh variable set ONPREM_API_PORT     --env dev --body "443"
+  gh variable set ONPREM_API_CIDR     --env dev --body "85.155.88.90/32"
+  gh variable set ONPREM_PULL_ENABLED --env dev --body "true"   -> then Deploy
+
+==========================================================================================
+7. USEFUL CHECKS (PowerShell, Ben's PC)
+==========================================================================================
+Certificate status, all environments:
+  foreach ($p in "miflas-dev","miflas-stg","miflas-prod") { "$p : " + (aws acm list-certificates --region us-east-1 --profile $p --query "CertificateSummaryList[?contains(DomainName,'mapisealevel')].[DomainName,Status]" --output text) }
+
+DNS records exist:
+  Resolve-DnsName _a8b111c0dfd44db845aa9e03ce4fa547.dev.mapisealevel.gov.il -Type CNAME
+  Resolve-DnsName dev.mapisealevel.gov.il -Type CNAME
+  Resolve-DnsName api.mapisealevel.gov.il -Type A
+
+On-prem HTTPS from outside (phone hotspot):
+  curl.exe -s https://api.mapisealevel.gov.il/api/health
+
+==========================================================================================
+8. CONTACTS
+==========================================================================================
+Ori Dorozhko   DNS, Gov.il domains and certificates, ports, TGW
+Pantheon       VPC/CIDR, TGW attachments, route tables, LZ requests
+Omer Bar       head of Geodesy, approvals
