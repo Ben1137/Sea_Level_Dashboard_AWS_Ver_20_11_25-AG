@@ -33,7 +33,7 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements-lambda.txt
       - name: Install
-        run: pip install -r requirements-lambda.txt pytest httpx flake8
+        run: pip install -r requirements-lambda.txt pytest httpx flake8 "uvicorn==0.30.1"   # uvicorn: on-prem launcher tests (not in the Lambda image)
       - name: Dependency audit (report only until the known findings are fixed)
         continue-on-error: true
         run: pip install pip-audit && pip-audit -r requirements-lambda.txt

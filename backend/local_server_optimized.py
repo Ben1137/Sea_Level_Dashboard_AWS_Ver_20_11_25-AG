@@ -9,6 +9,8 @@ All API routes live in app.py (shared with AWS Lambda). This file only:
 
 Environment (backend/.env):
   BACKEND_PORT=30886  HOST=0.0.0.0
+  SSL_CERTFILE / SSL_KEYFILE / HTTPS_PORT=443 → also listen on HTTPS, only for /api/sync/* and
+                        /api/health (the AWS reverse API); see shared/https_listener.py
   AUTH_MODE=cognito   COGNITO_REGION / COGNITO_USER_POOL_ID / COGNITO_APP_CLIENT_ID / ADMIN_EMAILS
   AUTH_MODE=disabled  → local development only; calibration stays locked unless
                         ALLOW_INSECURE_LOCAL_CALIBRATION=true (never on a shared server)
@@ -57,13 +59,21 @@ else:
 
 
 if __name__ == "__main__":
+    import asyncio
+
     import uvicorn
 
     if sys.platform == "win32":
-        import asyncio
         asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
+
+    from shared.https_listener import build_servers, https_settings, serve_all
 
     host = os.getenv("HOST", "0.0.0.0")
     port = int(os.getenv("BACKEND_PORT", "30886"))
     logger.info("Sea Level Dashboard on http://%s:%s (auth=%s)", host, port, os.getenv("AUTH_MODE", "cognito"))
-    uvicorn.run(app, host=host, port=port, log_level="info", workers=1, loop="asyncio")
+    https = https_settings()
+    if https:
+        logger.info("HTTPS on port %s for %s", https["port"], ",".join(https["paths"]))
+        asyncio.run(serve_all(build_servers(app, host, port, https, log_level="info", loop="asyncio")))
+    else:
+        uvicorn.run(app, host=host, port=port, log_level="info", workers=1, loop="asyncio")

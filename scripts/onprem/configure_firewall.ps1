@@ -2,13 +2,15 @@
 .SYNOPSIS
     Configures Windows Firewall for Sea Level Dashboard external access
 .DESCRIPTION
-    Creates inbound rules for ports 30886 (backend) and 30887 (frontend)
+    Creates inbound rules for ports 30886 (backend) and 30887 (frontend), and 443 when
+    -HttpsPort 443 is given (reverse API for AWS; see docs/aws/ONPREM_PULL.md)
     Run as Administrator
 #>
 
 param(
     [int]$BackendPort = 30886,
-    [int]$FrontendPort = 30887
+    [int]$FrontendPort = 30887,
+    [int]$HttpsPort = 0
 )
 
 Write-Host "============================================" -ForegroundColor Cyan
@@ -67,6 +69,20 @@ if ($existingFrontend) {
         -Enabled True `
         -Description "Sea Level Dashboard Frontend"
     Write-Host "  ✅ Created frontend firewall rule" -ForegroundColor Green
+}
+
+# Optional: HTTPS listener (reverse API for AWS)
+if ($HttpsPort -gt 0) {
+    Write-Host "Configuring HTTPS Port ($HttpsPort)..." -ForegroundColor Yellow
+    $ruleNameHttps = "SeaLevel Dashboard - HTTPS API ($HttpsPort)"
+    if (Get-NetFirewallRule -DisplayName $ruleNameHttps -ErrorAction SilentlyContinue) {
+        Set-NetFirewallRule -DisplayName $ruleNameHttps -Enabled True -Action Allow -Profile Any
+    } else {
+        New-NetFirewallRule -DisplayName $ruleNameHttps -Direction Inbound -Protocol TCP `
+            -LocalPort $HttpsPort -Action Allow -Profile Any -Enabled True `
+            -Description "Sea Level Dashboard HTTPS (sync API for AWS)" | Out-Null
+        Write-Host "  ✅ Created HTTPS firewall rule" -ForegroundColor Green
+    }
 }
 
 # Also allow Python/Node processes
