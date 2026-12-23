@@ -1,6 +1,6 @@
 SEA LEVEL DASHBOARD - DOMAINS, CERTIFICATES, DNS
 דומיינים, תעודות ורשומות DNS - לעדכן לפי התקדמות הפרויקט
-Last updated: 2026-12-23
+Last updated: 2026-12-23 (stg deployed)
 (No secrets in this file. Tokens and passwords stay in Secrets Manager / backend\.env.)
 
 ==========================================================================================
@@ -9,9 +9,10 @@ Last updated: 2026-12-23
 Env   Account        CLI profile   Site domain                  Stack          Status
 ----  -------------  ------------  ---------------------------  -------------  ----------------
 dev   341221860510   miflas-dev    dev.mapisealevel.gov.il      sealevel-dev   deployed
-stg   979237820419   miflas-stg    stg.mapisealevel.gov.il      sealevel-stg   not deployed yet
+stg   979237820419   miflas-stg    stg.mapisealevel.gov.il      sealevel-stg   deployed 2026-12-23
 prod  758645618861   miflas-prod   www.mapisealevel.gov.il      sealevel-prod  not deployed yet
 
+VPCs: dev 10.26.24.0/24 (vpc-03d1d25ae1b6230ad)   stg 10.26.25.0/24 (vpc-0633da1591d60a002)
 Region: il-central-1 (CloudFront certificates: us-east-1)
 Do NOT touch: M-Mapi-SeaLevel-Prod (524496305529), M-Mapi-SeaLevel-Stage (262510459973)
 
@@ -42,7 +43,7 @@ _06d03874624e8da9c8784ffe55bac8b2.www.mapisealevel.gov.il.  CNAME  _e1ac340661a0
 
 3b. Site (CNAME -> CloudFront)
 dev.mapisealevel.gov.il   CNAME  d1bw9tf0u39yla.cloudfront.net    sent 2026-12-23   added: ____
-stg.mapisealevel.gov.il   CNAME  (after stg deploy)               sent: ____        added: ____
+stg.mapisealevel.gov.il   CNAME  de6cpqqjca8xq.cloudfront.net     sent: ____        added: ____
 www.mapisealevel.gov.il   CNAME  (after prod deploy)              sent: ____        added: ____
 
 3c. On-prem server API (reverse API: AWS pulls from the server)
@@ -52,11 +53,11 @@ api.mapisealevel.gov.il   A      85.155.88.90                     sent 2026-12-2
 4. CLOUDFRONT
 ==========================================================================================
 dev   distribution ENMGOEF45UIAN   d1bw9tf0u39yla.cloudfront.net
-stg   (after deploy)
+stg   distribution E1JSHJ2D8S44ZX   de6cpqqjca8xq.cloudfront.net
 prod  (after deploy)
 
 LZ Firewall Manager WAF blocks the site from outside until the LZ team excludes the
-distribution from lz_allow_ipv4/ipv6_global (requested for dev ENMGOEF45UIAN).
+distribution from lz_allow_ipv4/ipv6_global (requested: dev ENMGOEF45UIAN; stg E1JSHJ2D8S44ZX).
 
 ==========================================================================================
 5. ON-PREM SERVER (FUJITSU)
