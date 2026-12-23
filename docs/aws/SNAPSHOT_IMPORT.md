@@ -219,3 +219,11 @@ from `SYNC_START_DATE` onward.
 - The S3 Gateway Endpoint (`S3GatewayEndpoint`, created when `CreateVpcEndpoints=true`)
   means the Lambda reads from S3 without leaving the VPC.
 - If you used AWS DMS for the initial load instead, you do not need this process.
+
+---
+
+## After the import: keep the data current
+
+The snapshot stops at the export time. From then on AWS pulls new rows from the on-prem API every minute
+(reverse API) and fills the gap since the export once with `{"since": "<export date>"}`.
+See [ONPREM_PULL.md](ONPREM_PULL.md).

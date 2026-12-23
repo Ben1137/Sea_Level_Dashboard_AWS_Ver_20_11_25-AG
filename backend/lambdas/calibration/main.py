@@ -507,6 +507,15 @@ def _stage_new_offsets(conn, df):
     return len(values)
 
 
+def _check_writable():
+    """During the move to AWS the corrections are made on the on-prem server and mirrored to Aurora every
+    hour (lambdas/pull_onprem). CALIBRATION_READONLY=true on AWS blocks commits/reverts that the next mirror
+    would overwrite. Unset on-prem."""
+    if os.getenv("CALIBRATION_READONLY", "").lower() == "true":
+        raise _BadRequest(409, "Corrections are made on the on-prem server during the move to AWS; "
+                               "this environment mirrors them (read-only)")
+
+
 # ---------------------------------------------------------------------------
 # Handlers
 # ---------------------------------------------------------------------------
@@ -595,6 +604,7 @@ def lambda_handler_samples(event, ident):
 
 @_guarded
 def lambda_handler_commit(event, ident):
+    _check_writable()
     body = _parse_body(event)
     request_id = _request_id(body)
     station = _station(body.get("station"))
@@ -656,6 +666,7 @@ def lambda_handler_commit(event, ident):
 @_guarded
 def lambda_handler_revert(event, ident):
     """Undo the most recent un-reverted commit for a station (or a specific audit_id if it is the latest)."""
+    _check_writable()
     body = _parse_body(event)
     request_id = _request_id(body)
     station = _station(body.get("station"))

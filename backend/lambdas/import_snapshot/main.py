@@ -111,19 +111,35 @@ def handler(event, context):
     key = event.get("key")
     if not key:
         raise ValueError("event must contain 'key'")
+    return import_object(os.environ["SNAPSHOT_BUCKET"], key)
 
-    bucket = os.environ["SNAPSHOT_BUCKET"]
+
+def import_object(bucket: str, key: str) -> dict:
+    """
+    Load one gzipped CSV (header row = column names) from s3://bucket/key into the table
+    named in the key path. Idempotent: rows that already exist are skipped.
+    Shared by the manual snapshot import and the S3 push ingest (lambdas/ingest_s3).
+    """
     table = _table_from_key(key)
-    conflict_cols = _CONFLICT_COLS[table]
-
     logger.info("importing s3://%s/%s → %s", bucket, key, table)
-
-    s3 = boto3.client("s3")
 
     # Fetch once: read the compressed bytes, then use a BytesIO for both
     # the header peek and the COPY stream.  For the typical snapshot file
     # size (≤ 200 MB compressed) this is well within Lambda's 1 GB memory.
-    raw = s3.get_object(Bucket=bucket, Key=key)["Body"].read()
+    raw = boto3.client("s3").get_object(Bucket=bucket, Key=key)["Body"].read()
+    return load_gzip_csv(raw, table, key)
+
+
+def load_gzip_csv(raw: bytes, table: str, label: str) -> dict:
+    """
+    Load gzipped CSV bytes (header row = column names) into `table`. Idempotent: rows that
+    already exist are skipped; NaN rows are rejected. `label` names the source in the result
+    (the S3 key, or the window for the on-prem pull in lambdas/pull_onprem).
+    """
+    if table not in _CONFLICT_COLS:
+        raise ValueError(f"unsupported table {table!r}")
+    key = label
+    conflict_cols = _CONFLICT_COLS[table]
     buf = io.BytesIO(raw)
 
     # Read the header line to get column names

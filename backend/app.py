@@ -409,6 +409,52 @@ def export(station: str = Query("All Stations", max_length=200),
                     headers={"Content-Disposition": f'attachment; filename="{filename}"'})
 
 
+@app.get("/api/sync/monitors_info2", include_in_schema=False)
+def sync_monitors_info2(request: Request,
+                        hours: Optional[float] = Query(None, gt=0),
+                        start: Optional[str] = Query(None, max_length=40),
+                        end: Optional[str] = Query(None, max_length=40)):
+    """Raw Monitors_info2 rows for the AWS replica ("reverse API", see shared/sync_api.py).
+    Exists only where SYNC_API_TOKEN is set (the on-prem server); needs the X-Sync-Token header."""
+    from fastapi.responses import Response
+    from shared import sync_api
+    try:
+        sync_api.check_token(request.headers.get("x-sync-token"))
+        sync_api.check_ip(request.client.host if request.client else None)
+        win_start, win_end = sync_api.window(hours, start, end)
+    except sync_api.SyncApiError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.detail)
+    from shared.database import engine
+    if engine is None:
+        raise HTTPException(status_code=503, detail="Database not available")
+    body, rows = sync_api.export_csv(engine, win_start, win_end)
+    logger.info("sync export rows=%s window=%s..%s client=%s", rows, win_start, win_end or "now",
+                request.client.host if request.client else "?")
+    return Response(body, media_type="text/csv; charset=utf-8",
+                    headers={"X-Row-Count": str(rows), "Cache-Control": "no-store"})
+
+
+@app.get("/api/sync/calibration_offsets", include_in_schema=False)
+def sync_calibration_offsets(request: Request):
+    """The whole Calibration_Offsets table for the AWS replica: corrections stay on the on-prem server during
+    the move, AWS mirrors them hourly. Same token rules as /api/sync/monitors_info2."""
+    from fastapi.responses import Response
+    from shared import sync_api
+    try:
+        sync_api.check_token(request.headers.get("x-sync-token"))
+        sync_api.check_ip(request.client.host if request.client else None)
+    except sync_api.SyncApiError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.detail)
+    from shared.database import engine
+    if engine is None:
+        raise HTTPException(status_code=503, detail="Database not available")
+    body, rows = sync_api.export_offsets_csv(engine)
+    logger.info("sync export calibration_offsets rows=%s client=%s", rows,
+                request.client.host if request.client else "?")
+    return Response(body, media_type="text/csv; charset=utf-8",
+                    headers={"X-Row-Count": str(rows), "Cache-Control": "no-store"})
+
+
 @app.get("/api/tides")
 def tides_route(stations: str = Query(..., max_length=200), start_date: str = Query(..., max_length=40),
                 end_date: str = Query(..., max_length=40), user: Identity = Depends(current_user)):

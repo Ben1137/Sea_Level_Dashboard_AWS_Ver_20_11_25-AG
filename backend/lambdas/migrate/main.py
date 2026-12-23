@@ -21,7 +21,7 @@ logger.setLevel(logging.INFO)
 
 MIGRATIONS = Path(__file__).resolve().parents[2] / "migrations"
 ORDER = ["000_base_schema.sql", "add_performance_indexes.sql", "003_calibration_layer.sql", "004_app_roles.sql",
-         "005_annual_sea_level.sql"]
+         "005_annual_sea_level.sql", "006_sync_offsets.sql"]
 USERS = {"READER_SECRET_ARN": "sealevel_reader", "CALIBRATOR_SECRET_ARN": "sealevel_calibrator",
          "SYNC_SECRET_ARN": "sealevel_sync"}
 
@@ -33,7 +33,9 @@ def _secret(arn):
 
 def handler(event, context):
     master = _secret(os.environ["MASTER_SECRET_ARN"])
-    conn = psycopg2.connect(host=master["host"], port=master.get("port", 5432), user=master["username"],
+    # The RDS-managed master secret holds only username/password; host and port come from the template.
+    conn = psycopg2.connect(host=os.getenv("DB_HOST") or master["host"],
+                            port=int(os.getenv("DB_PORT") or master.get("port", 5432)), user=master["username"],
                             password=master["password"], dbname=os.getenv("DB_NAME", "sealevel"), sslmode="require")
     conn.autocommit = True
     applied = []
