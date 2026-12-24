@@ -56,8 +56,9 @@ dev   distribution ENMGOEF45UIAN   d1bw9tf0u39yla.cloudfront.net
 stg   distribution E1JSHJ2D8S44ZX   de6cpqqjca8xq.cloudfront.net
 prod  (after deploy)
 
-LZ Firewall Manager WAF blocks the site from outside until the LZ team excludes the
-distribution from lz_allow_ipv4/ipv6_global (requested: dev ENMGOEF45UIAN; stg E1JSHJ2D8S44ZX).
+LZ Firewall Manager WAF: our account rules added 2026-12-24 in dev and stg
+(scripts/lz_waf_rules.py, docs/aws/LZ_WAF_RULES.md) -> site public, API only via CloudFront.
+prod: run the script once after the first prod deploy.
 
 ==========================================================================================
 5. ON-PREM SERVER (FUJITSU)
