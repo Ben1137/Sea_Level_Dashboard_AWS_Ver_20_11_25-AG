@@ -61,7 +61,8 @@ export function AuthProvider({ children }) {
   const [busy, setBusy] = useState(!disabled && window.location.pathname === CALLBACK_PATH);
 
   const handleUnauthorized = useCallback(() => setUser(null), []);
-  useEffect(() => { installAuthFetch(handleUnauthorized); }, [handleUnauthorized]);
+  // During render, before any child mounts and fetches (see installAuthFetch).
+  if (!disabled) installAuthFetch(handleUnauthorized);
 
   // OAuth callback
   useEffect(() => {

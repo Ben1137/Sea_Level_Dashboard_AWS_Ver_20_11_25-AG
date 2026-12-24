@@ -151,8 +151,14 @@ async function ensureFreshToken() {
 // ---------------------------------------------------------------------------
 const nativeFetch = window.fetch.bind(window);
 let installed = false;
+let unauthorizedHandler = null;
 
+// Must run before any component fetches. AuthProvider calls it while rendering (not in an
+// effect): React runs children's effects before the parent's, so a dashboard opened with a
+// stored session (page reload, restored tab) used to send its first calls without a token
+// and got 401 -> empty station list, no data. Calling it again only updates the handler.
 export function installAuthFetch(onUnauthorized) {
+  if (onUnauthorized) unauthorizedHandler = onUnauthorized;
   if (installed || AUTH.mode === 'disabled') return;
   installed = true;
   window.fetch = async (input, init = {}) => {
@@ -166,7 +172,7 @@ export function installAuthFetch(onUnauthorized) {
     };
     let res = await withAuth();
     if (res.status === 401 && (await refreshSession())) res = await withAuth();
-    if (res.status === 401 && onUnauthorized) onUnauthorized();
+    if (res.status === 401 && unauthorizedHandler) unauthorizedHandler();
     return res;
   };
 }
