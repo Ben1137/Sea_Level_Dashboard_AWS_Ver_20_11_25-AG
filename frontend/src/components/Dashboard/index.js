@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 
 // Hooks
 import { useFilters } from '../../hooks/useFilters';
+import { latestRangeIfEmpty, formatDayMonthYear } from '../../utils/latestRange';
 import { useStations } from '../../hooks/useStations';
 import { useChartJsConfig } from '../../hooks/useChartJsConfig';
 import { useFavorites } from '../../hooks/useFavorites';
@@ -77,6 +78,8 @@ function Dashboard() {
   const [tableData, setTableData] = useState([]);
   const [tideEvents, setTideEvents] = useState(null);   // Tidal Data: high/low tides per station
   const [tidesNote, setTidesNote] = useState(null);
+  const [rangeNotice, setRangeNotice] = useState(null);   // { end: Date } after an automatic move to the latest data
+  const autoRangeTriedRef = useRef(false);
   const [predictions, setPredictions] = useState({});
   const [forecastData, setForecastData] = useState(null);
   const [stats, setStats] = useState({
@@ -474,6 +477,24 @@ function Dashboard() {
         allData = [];
       }
 
+      // First load only: the default range is empty (feed behind) -> move once to the newest data.
+      if (!autoRangeTriedRef.current) {
+        autoRangeTriedRef.current = true;
+        if (allData.length === 0) {
+          try {
+            const latest = await apiService.request('/api/latest');
+            const range = latestRangeIfEmpty(latest?.data, filters.startDate);
+            if (range && isMounted.current) {
+              setRangeNotice({ end: range.end });
+              updateDateRange(range.start, range.end);   // new filters -> the debounced effect fetches again
+              return;
+            }
+          } catch (e) {
+            console.warn('Could not look up the latest data date:', e?.message || e);
+          }
+        }
+      }
+
       if (isMounted.current) {
         // Log anomaly data if showAnomalies is enabled
         if (filterValues.showAnomalies && allData.length > 0) {
@@ -533,7 +554,7 @@ function Dashboard() {
       abortControllerRef.current = null;
       isFetchingRef.current = false;
     }
-  }, [stationsFetched, selectedStations, stations, filterValues, calculateStats]);
+  }, [stationsFetched, selectedStations, stations, filterValues, calculateStats, filters.startDate, updateDateRange]);
 
   // After a calibration commit or undo, reload the corrected series immediately.
   const lastCalibrationResult = useRef(null);
@@ -1150,6 +1171,13 @@ function Dashboard() {
                           >
                             {t('common.fullScreen')}
                           </Button>
+                        </div>
+                      )}
+                      {rangeNotice && filters.endDate === rangeNotice.end && (
+                        <div className="mt-2 text-center small" role="status">
+                          <span className="text-warning">
+                            {t('chart.latestAvailable', { date: formatDayMonthYear(rangeNotice.end) })}
+                          </span>
                         </div>
                       )}
                       {filters.dataType === 'tides' && (

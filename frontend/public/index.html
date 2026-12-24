@@ -33,7 +33,6 @@
     <link rel="manifest" href="%PUBLIC_URL%/manifest.json" />
     
     <!-- Leaflet CSS for maps -->
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
     
     <title>Sea Level Monitoring Dashboard</title>
     
@@ -95,20 +94,7 @@
     
     <div id="root"></div>
     
-    <script>
-      // Remove loading screen once React mounts
-      window.addEventListener('load', function() {
-        setTimeout(function() {
-          const loader = document.getElementById('loading-screen');
-          if (loader) {
-            loader.style.opacity = '0';
-            loader.style.transition = 'opacity 0.3s ease';
-            setTimeout(function() {
-              loader.remove();
-            }, 300);
-          }
-        }, 500);
-      });
-    </script>
+    <!-- external file, not inline: the Content-Security-Policy allows scripts only from 'self' -->
+    <script src="%PUBLIC_URL%/loading-screen.js"></script>
   </body>
 </html>

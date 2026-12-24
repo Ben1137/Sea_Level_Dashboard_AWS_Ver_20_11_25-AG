@@ -26,18 +26,19 @@ jobs:
     runs-on: ubuntu-latest
     environment: ${{ inputs.env }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: aws-actions/configure-aws-credentials@v4
+      - uses: actions/checkout@v7
+      - uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
           aws-region: il-central-1
           role-duration-seconds: 7200
-      - uses: aws-actions/setup-sam@v2
+      - uses: aws-actions/setup-sam@v3
         with:
           use-installer: true
-      - uses: actions/setup-node@v4
+          token: ${{ github.token }}   # avoids the anonymous GitHub API rate limit ("Unable to get SAM CLI's latest release tag")
+      - uses: actions/setup-node@v7
         with:
-          node-version: '20'
+          node-version: '22'
       - name: Write parameters
         run: |
           cat > /tmp/params.env <<PARAMS

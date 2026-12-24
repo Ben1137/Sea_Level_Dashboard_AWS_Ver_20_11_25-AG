@@ -1309,6 +1309,7 @@ Resources:
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
       AlarmActions: [!Ref AlarmTopic]
+      OKActions: [!Ref AlarmTopic]
 
   SyncErrorsAlarm:
     Type: AWS::CloudWatch::Alarm
@@ -1325,6 +1326,7 @@ Resources:
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: breaching
       AlarmActions: [!Ref AlarmTopic]
+      OKActions: [!Ref AlarmTopic]
 
   CalibrationErrorsAlarm:
     Type: AWS::CloudWatch::Alarm
@@ -1340,6 +1342,7 @@ Resources:
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
       AlarmActions: [!Ref AlarmTopic]
+      OKActions: [!Ref AlarmTopic]
 
   ApiFunctionErrorsAlarm:
     Type: AWS::CloudWatch::Alarm
@@ -1355,6 +1358,7 @@ Resources:
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
       AlarmActions: [!Ref AlarmTopic]
+      OKActions: [!Ref AlarmTopic]
 
   DataMathErrorsAlarm:
     Type: AWS::CloudWatch::Alarm
@@ -1370,6 +1374,7 @@ Resources:
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
       AlarmActions: [!Ref AlarmTopic]
+      OKActions: [!Ref AlarmTopic]
 
   ImsErrorsAlarm:
     Type: AWS::CloudWatch::Alarm
@@ -1385,6 +1390,7 @@ Resources:
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
       AlarmActions: [!Ref AlarmTopic]
+      OKActions: [!Ref AlarmTopic]
 
   BillingErrorsAlarm:
     Type: AWS::CloudWatch::Alarm
@@ -1400,6 +1406,7 @@ Resources:
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
       AlarmActions: [!Ref AlarmTopic]
+      OKActions: [!Ref AlarmTopic]
 
   AccessErrorsAlarm:
     Type: AWS::CloudWatch::Alarm
@@ -1415,6 +1422,7 @@ Resources:
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
       AlarmActions: [!Ref AlarmTopic]
+      OKActions: [!Ref AlarmTopic]
 
   ReportsErrorsAlarm:
     Type: AWS::CloudWatch::Alarm
@@ -1430,6 +1438,7 @@ Resources:
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
       AlarmActions: [!Ref AlarmTopic]
+      OKActions: [!Ref AlarmTopic]
 
   MigrateErrorsAlarm:
     Type: AWS::CloudWatch::Alarm
@@ -1445,6 +1454,7 @@ Resources:
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
       AlarmActions: [!Ref AlarmTopic]
+      OKActions: [!Ref AlarmTopic]
 
   ImportSnapshotErrorsAlarm:
     Type: AWS::CloudWatch::Alarm
@@ -1460,6 +1470,7 @@ Resources:
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
       AlarmActions: [!Ref AlarmTopic]
+      OKActions: [!Ref AlarmTopic]
 
   IngestErrorsAlarm:
     Type: AWS::CloudWatch::Alarm
@@ -1475,6 +1486,7 @@ Resources:
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
       AlarmActions: [!Ref AlarmTopic]
+      OKActions: [!Ref AlarmTopic]
 
   IngestStaleAlarm:
     Type: AWS::CloudWatch::Alarm
@@ -1531,6 +1543,7 @@ Resources:
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
       AlarmActions: [!Ref AlarmTopic]
+      OKActions: [!Ref AlarmTopic]
 
   AuroraCpuAlarm:
     Type: AWS::CloudWatch::Alarm
@@ -1545,6 +1558,7 @@ Resources:
       Threshold: 90
       ComparisonOperator: GreaterThanOrEqualToThreshold
       AlarmActions: [!Ref AlarmTopic]
+      OKActions: [!Ref AlarmTopic]
 
 Outputs:
   SiteUrl:
