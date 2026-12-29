@@ -16,6 +16,10 @@ Usage (Ben's PC, after `aws sso login --profile miflas-<env>`):
   python lz_waf_rules.py dev              # dry run: shows what would change, changes nothing
   python lz_waf_rules.py dev --apply      # adds / refreshes the two rules (backup saved first)
   python lz_waf_rules.py dev --revert     # removes the two rules again
+  python lz_waf_rules.py dev --apply --private
+                                          # organisation network only: no public-site rule (the central
+                                          # allow-list decides who sees the site), API rule kept so the
+                                          # site works from the MAPI network / VDI
 """
 import argparse
 import copy
@@ -119,7 +123,11 @@ def main():
     g = ap.add_mutually_exclusive_group()
     g.add_argument("--apply", action="store_true")
     g.add_argument("--revert", action="store_true")
+    ap.add_argument("--private", action="store_true",
+                    help="with --apply: keep the site behind the LZ allow-list (MAPI network only)")
     a = ap.parse_args()
+    if a.private and not a.apply:
+        print("(--private: showing the plan for --apply --private)")
     profile = f"miflas-{a.env}"
 
     cf = find_acl(profile, "CLOUDFRONT", "us-east-1", managed=True)
@@ -130,12 +138,13 @@ def main():
 
     plan = []
     for label, got, scope, region, ours in [
-        ("CloudFront " + cf["WebACL"]["Name"], cf, "CLOUDFRONT", "us-east-1", site_rule()),
+        ("CloudFront " + cf["WebACL"]["Name"], cf, "CLOUDFRONT", "us-east-1",
+         None if a.private else site_rule()),
         ("API GW " + api["WebACL"]["Name"], api, "REGIONAL", "il-central-1",
          None if a.revert else api_rule(header_match(own_api) if own_api else sys.exit("sealevel-api-* ACL not found"))),
     ]:
         keep = [r for r in got["WebACL"]["Rules"] if r["Name"] not in OURS]
-        rules = keep if a.revert else keep + [ours]
+        rules = keep if (a.revert or ours is None) else keep + [ours]
         plan.append((label, got, scope, region, rules))
         print(f"\n{label}")
         print("  PRE  (central): " + ", ".join(x["Name"].split("-", 1)[1].rsplit("-", 1)[0]

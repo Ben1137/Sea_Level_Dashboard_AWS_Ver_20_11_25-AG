@@ -47,6 +47,7 @@ const en = {
     sunLegend: 'sunrise ↑ / sunset ↓',
     resolution: 'Resolution: {value} averages · full 1-minute data via Export',
     res: { '10min': '10-minute', '1h': 'hourly', '3h': '3-hour', '6h': '6-hour', '1d': 'daily' },
+    latestAvailable: 'No data in the last 7 days - showing the latest available data (until {date})',
   },
   alerts: { title: 'IMS Alerts', swipe: 'Swipe', unavailable: 'IMS alerts unavailable - retrying', none: 'No active alerts' },
   auth: {

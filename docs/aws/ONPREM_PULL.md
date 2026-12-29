@@ -1,3 +1,8 @@
+> **Superseded (29/12/2026).** Agreed with Sagi Diner, Ori and Omer: the cloud does not call the
+> on-prem server; the server pushes files to an isolated S3 folder with an IAM user key —
+> [S3_PUSH_INGEST.md](S3_PUSH_INGEST.md). The pull stays off (`ONPREM_PULL_ENABLED=false`); the code
+> and the server endpoints remain as an alternative.
+
 # Reverse API ("API הפוך") — AWS pulls new rows from the on-prem server
 
 Agreed with Ori (network), Dec 2026: AWS reads the data from the on-prem server's API. Every minute a

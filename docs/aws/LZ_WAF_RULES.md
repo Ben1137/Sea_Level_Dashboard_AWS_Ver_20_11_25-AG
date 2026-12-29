@@ -36,6 +36,14 @@ which restores the "only via CloudFront" protection we lost when FMS replaced ou
 
 Priority 20000000 keeps a Shield auto-mitigation rule group (10000000), when present, before ours.
 
+## Organisation network only (until the penetration test)
+
+On 29/12/2026 Ben and Omer asked to close dev and stg to the outside until the PT approves them:
+`python scripts\lz_waf_rules.py <env> --apply --private` removes `sealevel-public-site` (the central
+allow-list decides again who sees the site: the MAPI network / VDI) and keeps
+`sealevel-via-cloudfront`, without which the site loads empty even from the MAPI network. After the
+PT, `--apply` without `--private` opens it again. The S3 ingest does not depend on this.
+
 ## Run (Ben's PC, after `aws sso login --profile miflas-<env>`)
 
 ```powershell

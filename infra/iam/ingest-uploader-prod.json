@@ -1,0 +1,45 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ListFolder",
+      "Effect": "Allow",
+      "Action": "s3:ListBucket",
+      "Resource": "arn:aws:s3:::sealevel-ingest-prod-758645618861",
+      "Condition": {
+        "StringEquals": {
+          "s3:prefix": "incoming/Monitors_info2/",
+          "s3:delimiter": "/"
+        },
+        "IpAddress": {
+          "aws:SourceIp": "85.155.88.90/32"
+        }
+      }
+    },
+    {
+      "Sid": "ReadWriteDeleteFolderFiles",
+      "Effect": "Allow",
+      "Action": [
+        "s3:GetObject",
+        "s3:PutObject",
+        "s3:DeleteObject"
+      ],
+      "Resource": "arn:aws:s3:::sealevel-ingest-prod-758645618861/incoming/Monitors_info2/*",
+      "Condition": {
+        "IpAddress": {
+          "aws:SourceIp": "85.155.88.90/32"
+        }
+      }
+    },
+    {
+      "Sid": "DenySubfolderFileAccess",
+      "Effect": "Deny",
+      "Action": [
+        "s3:GetObject",
+        "s3:PutObject",
+        "s3:DeleteObject"
+      ],
+      "Resource": "arn:aws:s3:::sealevel-ingest-prod-758645618861/incoming/Monitors_info2/*/*"
+    }
+  ]
+}

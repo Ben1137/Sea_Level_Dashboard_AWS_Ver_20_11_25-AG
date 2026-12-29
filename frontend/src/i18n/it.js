@@ -47,6 +47,7 @@ const it = {
     sunLegend: 'alba ↑ / tramonto ↓',
     resolution: 'Risoluzione: medie di {value} · dati completi al minuto tramite Esporta',
     res: { '10min': '10 minuti', '1h': '1 ora', '3h': '3 ore', '6h': '6 ore', '1d': '1 giorno' },
+    latestAvailable: 'Nessun dato negli ultimi 7 giorni - mostrati gli ultimi dati disponibili (fino al {date})',
   },
   alerts: { title: 'Allerte IMS', swipe: 'Scorri', unavailable: 'Allerte non disponibili - nuovo tentativo', none: 'Nessuna allerta attiva' },
   auth: {

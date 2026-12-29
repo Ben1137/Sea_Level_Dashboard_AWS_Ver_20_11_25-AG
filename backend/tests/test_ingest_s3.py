@@ -61,6 +61,37 @@ def test_handler_raises_so_lambda_retries():
             mod.handler(_event("incoming/Monitors_info2/a.csv.gz"), None)
 
 
+def _sqs(*bodies):
+    return {"Records": [{"eventSource": "aws:sqs", "messageId": f"m{i}", "body": json.dumps(b)}
+                        for i, b in enumerate(bodies)]}
+
+
+def test_sqs_batch_loads_files_and_reports_only_failures():
+    import lambdas.ingest_s3.main as mod
+
+    def fake(bucket, key):
+        if key.endswith("bad.csv.gz"):
+            raise RuntimeError("db down")
+        return {"key": key, "table": "Monitors_info2", "staged": 5, "inserted": 5, "skipped": 0, "rejected_nan": 0}
+
+    with mock.patch.object(mod, "import_object", side_effect=fake) as imp:
+        out = mod.handler(_sqs(_event("incoming/Monitors_info2/20261229-120000-minute-fujitsu.csv.gz"),
+                               {"Service": "Amazon S3", "Event": "s3:TestEvent"},     # sent once on setup
+                               _event("incoming/Monitors_info2/bad.csv.gz"),
+                               _event("incoming/Monitors_info2/x.txt")), None)          # wrong suffix: ignored
+    assert [c.args[1] for c in imp.call_args_list] == [
+        "incoming/Monitors_info2/20261229-120000-minute-fujitsu.csv.gz", "incoming/Monitors_info2/bad.csv.gz"]
+    assert out == {"batchItemFailures": [{"itemIdentifier": "m2"}]}
+
+
+def test_sqs_message_with_broken_body_is_retried_not_dropped():
+    import lambdas.ingest_s3.main as mod
+    event = {"Records": [{"eventSource": "aws:sqs", "messageId": "m0", "body": "not json"}]}
+    with mock.patch.object(mod, "import_object") as imp:
+        assert mod.handler(event, None) == {"batchItemFailures": [{"itemIdentifier": "m0"}]}
+    imp.assert_not_called()
+
+
 # ---------------------------------------------------------------------------
 # End to end against the production schema
 # ---------------------------------------------------------------------------
