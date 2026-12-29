@@ -19,8 +19,9 @@ def agent():
 def test_object_key_matches_ingest_trigger(agent):
     now = datetime(2026, 12, 20, 13, 5, 9)
     key = agent.object_key(now, "minute", "fujitsu")
-    assert key == "incoming/Monitors_info2/2026/12/20/130509-minute-fujitsu.csv.gz"
+    assert key == "incoming/Monitors_info2/20261220-130509-minute-fujitsu.csv.gz"
     assert key.startswith("incoming/") and key.endswith(".csv.gz")      # the S3 event filter
+    assert key.count("/") == 2        # directly in the folder: the IAM policy denies incoming/Monitors_info2/*/*
     assert agent.object_key(now, "backfill", "fujitsu", datetime(2026, 12, 2)).endswith("-backfill-20261202-fujitsu.csv.gz")
 
 

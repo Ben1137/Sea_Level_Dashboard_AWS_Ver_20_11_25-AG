@@ -11,9 +11,11 @@ The AWS side (lambdas/ingest_s3) loads each file into Aurora and skips rows it a
 so overlapping windows are expected and safe. No cursor is kept: the window is time-based,
 which also re-sends rows the contractor fills in late (up to DEEP_DAYS back).
 
-Credentials: an AWS CLI profile whose credential_process is IAM Roles Anywhere's
-aws_signing_helper (X.509 certificate of this server). The role can only PutObject under
-incoming/ in the ingest bucket. No AWS keys are stored on the server.
+Credentials: an AWS CLI profile per target (config.ini [target ...] profile = ...). Since 29/12/2026
+(Sagi Diner, option A) this is a dedicated IAM user created by the MAPI cloud team, whose access key
+lives only on this server (%USERPROFILE%\.aws\credentials of the task's user). Its policy allows only
+the folder incoming/Monitors_info2/ of the ingest bucket, no subfolders, only from this server's IP.
+An IAM Roles Anywhere profile (credential_process) works the same way.
 
 Run every minute from Task Scheduler (run_push.bat), or keep it running with --loop.
 Setup: docs/aws/S3_PUSH_INGEST.md.
@@ -54,9 +56,12 @@ log = logging.getLogger("s3_push")
 # ---------------------------------------------------------------------------
 
 def object_key(now: datetime, kind: str, host: str, start: datetime | None = None) -> str:
-    """incoming/Monitors_info2/YYYY/MM/DD/<HHMMSS>-<kind>[-<start date>]-<host>.csv.gz"""
+    """incoming/Monitors_info2/<YYYYMMDD-HHMMSS>-<kind>[-<start date>]-<host>.csv.gz
+
+    Flat, directly in the folder: the uploader's IAM policy denies subfolders (incoming/Monitors_info2/*/*).
+    The folder name is what tells the loader the target table."""
     suffix = f"-{start:%Y%m%d}" if start is not None else ""
-    return f"{KEY_PREFIX}/{now:%Y/%m/%d}/{now:%H%M%S}-{kind}{suffix}-{host}.csv.gz"
+    return f"{KEY_PREFIX}/{now:%Y%m%d-%H%M%S}-{kind}{suffix}-{host}.csv.gz"
 
 
 def deep_check_due(last_deep_iso: str | None, now: datetime, every_hours: float) -> bool:

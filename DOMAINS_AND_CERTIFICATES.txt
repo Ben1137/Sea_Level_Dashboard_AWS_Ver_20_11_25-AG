@@ -20,16 +20,16 @@ Do NOT touch: M-Mapi-SeaLevel-Prod (524496305529), M-Mapi-SeaLevel-Stage (262510
 2. ACM CERTIFICATES (us-east-1, for CloudFront) -> GitHub variable ACM_CERTIFICATE_ARN
 ==========================================================================================
 dev   dev.mapisealevel.gov.il
-      arn:aws:acm:us-east-1:341221860510:certificate/7a7c2532-67ee-4c0a-a52d-8ed40f916c0f
-      Status: PENDING_VALIDATION (requested 2026-12-23)
+      arn:aws:acm:us-east-1:341221860510:certificate/81a512cf-b824-4972-9320-61038058e8c8
+      Status: re-requested 2026-12-28 (validation CNAMEs from Ori) - check: section 7
 
 stg   stg.mapisealevel.gov.il
-      arn:aws:acm:us-east-1:979237820419:certificate/4e875440-cb7b-4b44-8aac-6dfb6619393f
-      Status: PENDING_VALIDATION (requested 2026-12-23)
+      arn:aws:acm:us-east-1:979237820419:certificate/0c2a5158-dfe2-4695-bb42-975d44a3577a
+      Status: re-requested 2026-12-28 (validation CNAMEs from Ori) - check: section 7
 
 prod  www.mapisealevel.gov.il
-      arn:aws:acm:us-east-1:758645618861:certificate/b75db0b6-c9a1-4b4f-9889-11bd6cdcca40
-      Status: PENDING_VALIDATION (requested 2026-12-23)
+      arn:aws:acm:us-east-1:758645618861:certificate/4b110942-02ec-45a9-889b-1633d7f10997
+      Status: re-requested 2026-12-28 (validation CNAMEs from Ori) - check: section 7
 
 ==========================================================================================
 3. DNS RECORDS (added by Ori)
@@ -77,7 +77,7 @@ Ports agreed with Ori: standard ports only (443; 80 only if Ori allows it before
 ==========================================================================================
 After the site certificate is ISSUED:
   gh variable set CUSTOM_DOMAIN       --env dev --body "dev.mapisealevel.gov.il"
-  gh variable set ACM_CERTIFICATE_ARN --env dev --body "arn:aws:acm:us-east-1:341221860510:certificate/7a7c2532-67ee-4c0a-a52d-8ed40f916c0f"
+  gh variable set ACM_CERTIFICATE_ARN --env dev --body "arn:aws:acm:us-east-1:341221860510:certificate/81a512cf-b824-4972-9320-61038058e8c8"
   (stg / prod: same with their domain and ARN) -> then Deploy
 
 After api.mapisealevel.gov.il works on 443 and the LZ egress is open:
@@ -101,8 +101,18 @@ On-prem HTTPS from outside (phone hotspot):
   curl.exe -s https://api.mapisealevel.gov.il/api/health
 
 ==========================================================================================
+7a. ON-PREM -> AWS DATA (S3 push, agreed 29/12/2026 with Sagi / Ori / Omer)
+==========================================================================================
+Server pushes files every minute to its own folder; one IAM user per environment (Ori creates it).
+dev   s3://sealevel-ingest-dev-341221860510/incoming/Monitors_info2/   policy infra/iam/ingest-uploader-dev.json
+stg   s3://sealevel-ingest-stg-979237820419/incoming/Monitors_info2/   policy infra/iam/ingest-uploader-stg.json
+prod  s3://sealevel-ingest-prod-758645618861/incoming/Monitors_info2/  policy infra/iam/ingest-uploader-prod.json (later)
+Only from 85.155.88.90, TLS only, no subfolders. Keys only on FUJITSU. Runbook: docs/aws/S3_PUSH_INGEST.md
+
+==========================================================================================
 8. CONTACTS
 ==========================================================================================
 Ori Dorozhko   DNS, Gov.il domains and certificates, ports, TGW
 Pantheon       VPC/CIDR, TGW attachments, route tables, LZ requests
 Omer Bar       head of Geodesy, approvals
+Sagi Diner     MAPI mapping technologies - cloud design (S3 push, IAM policy)

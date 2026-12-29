@@ -938,6 +938,48 @@ Resources:
       OwnershipControls: { Rules: [{ ObjectOwnership: BucketOwnerEnforced }] }
       LifecycleConfiguration:
         Rules: [{ Id: expire-incoming, Status: Enabled, Prefix: incoming/, ExpirationInDays: 7 }]
+      # Each upload -> SQS -> IngestFunction (buffer + retries + dead-letter queue; design agreed with
+      # Sagi Diner / Ori, 29/12/2026). The queue policy must exist before S3 validates the target.
+      NotificationConfiguration:
+        QueueConfigurations:
+          - Event: 's3:ObjectCreated:*'
+            Queue: !GetAtt IngestQueue.Arn
+            Filter:
+              S3Key:
+                Rules:
+                  - { Name: prefix, Value: incoming/ }
+                  - { Name: suffix, Value: .csv.gz }
+    DependsOn: IngestQueuePolicy
+
+  IngestDeadLetterQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      MessageRetentionPeriod: 1209600      # 14 days to look at a file that failed 5 times
+      SqsManagedSseEnabled: true
+
+  IngestQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      VisibilityTimeout: 1800              # 6 x the function timeout (AWS guidance for Lambda + SQS)
+      MessageRetentionPeriod: 345600       # 4 days
+      SqsManagedSseEnabled: true
+      RedrivePolicy: { deadLetterTargetArn: !GetAtt IngestDeadLetterQueue.Arn, maxReceiveCount: 5 }
+
+  IngestQueuePolicy:
+    Type: AWS::SQS::QueuePolicy
+    Properties:
+      Queues: [!Ref IngestQueue]
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: S3IngestBucketOnly
+            Effect: Allow
+            Principal: { Service: s3.amazonaws.com }
+            Action: sqs:SendMessage
+            Resource: !GetAtt IngestQueue.Arn
+            Condition:
+              ArnEquals: { 'aws:SourceArn': !Sub 'arn:aws:s3:::sealevel-ingest-${Env}-${AWS::AccountId}' }
+              StringEquals: { 'aws:SourceAccount': !Ref AWS::AccountId }
 
   IngestBucketPolicy:
     Type: AWS::S3::BucketPolicy
@@ -965,7 +1007,7 @@ Resources:
   IngestFunction:
     Type: AWS::Serverless::Function
     Properties:
-      Description: Loads each file the on-prem server pushes to IngestBucket into Aurora (skips rows it already has)
+      Description: Loads each file the on-prem server pushes to IngestBucket (via IngestQueue) into Aurora (skips rows it already has)
       PackageType: Image
       ImageUri: !Ref ImageUri
       ImageConfig: { Command: [lambdas.ingest_s3.main.handler] }
@@ -985,15 +1027,13 @@ Resources:
               Resource: !Sub arn:aws:s3:::sealevel-ingest-${Env}-${AWS::AccountId}/incoming/*
       Events:
         NewFile:
-          Type: S3
+          Type: SQS
           Properties:
-            Bucket: !Ref IngestBucket
-            Events: s3:ObjectCreated:*
-            Filter:
-              S3Key:
-                Rules:
-                  - { Name: prefix, Value: incoming/ }
-                  - { Name: suffix, Value: .csv.gz }
+            Queue: !GetAtt IngestQueue.Arn
+            BatchSize: 10
+            MaximumBatchingWindowInSeconds: 5
+            FunctionResponseTypes: [ReportBatchItemFailures]   # only the failed files are retried
+            ScalingConfig: { MaximumConcurrency: 2 }           # = reserved concurrency, no throttling loops
 
   # Reverse API: AWS pulls new rows from the on-prem server's API every minute.
   # The token is generated here; copy it once into SYNC_API_TOKEN in the on-prem .env (docs/aws/ONPREM_PULL.md).
@@ -1488,6 +1528,22 @@ Resources:
       AlarmActions: [!Ref AlarmTopic]
       OKActions: [!Ref AlarmTopic]
 
+  IngestDeadLetterAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: An on-prem file failed to load 5 times and is in the ingest dead-letter queue
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions: [{ Name: QueueName, Value: !GetAtt IngestDeadLetterQueue.QueueName }]
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlarmTopic]
+      OKActions: [!Ref AlarmTopic]
+
   IngestStaleAlarm:
     Type: AWS::CloudWatch::Alarm
     Condition: IngestAlarmOn
@@ -1609,6 +1665,10 @@ Outputs:
   PullTokenSecretArn:
     Description: Token for SYNC_API_TOKEN in the on-prem .env
     Value: !Ref PullTokenSecret
+  IngestQueueUrl:
+    Value: !Ref IngestQueue
+  IngestDeadLetterQueueUrl:
+    Value: !Ref IngestDeadLetterQueue
   IngestBucketName:
     Description: Bucket the on-prem push uploads to (config.ini bucket =)
     Value: !Ref IngestBucket
